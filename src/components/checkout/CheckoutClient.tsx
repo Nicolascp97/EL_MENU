@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { CreditCard, Lock, ShieldCheck, Banknote, MessageCircle, Home, Store } from 'lucide-react'
 import { useCart } from '@/hooks/useCart'
 import { formatPrice } from '@/lib/utils'
+import { normalizeChilePhone } from '@/lib/phone'
+import { normalizeEmail } from '@/lib/emailAddress'
+import { BANK_DATA } from '@/lib/bankData'
 import OrderSummary from './OrderSummary'
 import type { Zone, UserRole } from '@/types/database'
 
@@ -23,16 +26,6 @@ type Props = {
 const ORANGE    = '#E8621A'
 const ORANGE_DK = '#C44F0E'
 const WEBPAY_ENABLED = process.env.NEXT_PUBLIC_WEBPAY_ENABLED !== 'false'
-
-// Datos bancarios de El Menú SpA
-const BANK_DATA = {
-  razon:   'Verdulería El Menú SpA',
-  rut:     '77.190.604-4',
-  banco:   'Banco Santander',
-  tipo:    'Cuenta Corriente',
-  numero:  '0-000-9399840-5',
-  email:   'verdurerias.elmenu@gmail.com',
-} as const
 
 export default function CheckoutClient({
   zones,
@@ -59,10 +52,14 @@ export default function CheckoutClient({
   }, [zones])
 
   const [name,           setName]           = useState(initialName    ?? '')
-  // phone guarda solo la parte después del +56, el prefijo se añade al enviar
+  // phone guarda solo la parte después del +56 (el prefijo se añade al enviar).
+  // Si el cliente igual escribe el 56, normalizeChilePhone lo quita.
   const [phone,          setPhone]          = useState(() =>
-    (initialPhone ?? '').replace(/^\+?56\s*/, '')
+    normalizeChilePhone(initialPhone)?.e164.slice(3) ?? (initialPhone ?? '').replace(/^\+?56\s*/, '')
   )
+  const [phoneTouched,   setPhoneTouched]   = useState(false)
+  const [email,          setEmail]          = useState(userEmail ?? '')
+  const [emailTouched,   setEmailTouched]   = useState(false)
   const [address,        setAddress]        = useState(initialAddress ?? '')
   const [commune,        setCommune]        = useState(allCommunes[0] ?? '')
   const [notes,          setNotes]          = useState('')
@@ -73,6 +70,9 @@ export default function CheckoutClient({
     return initialPayment === 'webpay' || initialPayment === 'transfer' ? initialPayment : 'webpay'
   })
   const [deliveryMethod, setDeliveryMethod] = useState<'domicilio' | 'tienda'>(initialDelivery)
+
+  const phoneInfo = normalizeChilePhone(phone)
+  const emailNorm = normalizeEmail(email)
 
   const selectedZone = useMemo(
     () => zones.find(z => z.communes.includes(commune)) ?? null,
@@ -103,13 +103,22 @@ export default function CheckoutClient({
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
+
+    if (!phoneInfo || !emailNorm) {
+      setPhoneTouched(true)
+      setEmailTouched(true)
+      setError(!phoneInfo
+        ? 'Revisa tu teléfono: escribe los 9 dígitos de tu número.'
+        : 'Revisa tu correo: lo necesitamos para enviarte la confirmación.')
+      return
+    }
     setLoading(true)
 
     try {
       const finalAddress = deliveryMethod === 'tienda' ? 'Retiro en tienda' : address.trim()
       const finalCommune = deliveryMethod === 'tienda' ? 'Retiro en tienda' : commune
 
-      const fullPhone = '+56' + phone.replace(/\s/g, '')
+      const fullPhone = phoneInfo.e164
 
       if (paymentMethod === 'transfer') {
         const res = await fetch('/api/checkout/transfer', {
@@ -120,6 +129,7 @@ export default function CheckoutClient({
             address:     finalAddress,
             commune:     finalCommune,
             phone:       fullPhone,
+            email:       emailNorm,
             name:        name.trim(),
             notes:       notes.trim() || undefined,
             is_mayorista: isMayorista,
@@ -142,6 +152,7 @@ export default function CheckoutClient({
           address:     finalAddress,
           commune:     finalCommune,
           phone:       fullPhone,
+          email:       emailNorm,
           name:        name.trim(),
           notes:       notes.trim() || undefined,
           is_mayorista: isMayorista,
@@ -209,26 +220,59 @@ export default function CheckoutClient({
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Teléfono <span className="text-red-500">*</span>
             </label>
-            <div className="flex rounded-xl border border-gray-300 focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-transparent overflow-hidden">
+            <div className={`flex rounded-xl border focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-transparent overflow-hidden ${
+              phoneTouched && !phoneInfo ? 'border-rose-400' : 'border-gray-300'
+            }`}>
               <span className="flex items-center px-3 bg-gray-50 border-r border-gray-300 text-sm text-gray-600 font-medium select-none">
                 +56
               </span>
               <input
                 type="tel"
                 required
-                autoComplete="tel"
+                autoComplete="tel-national"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
+                onBlur={() => setPhoneTouched(true)}
+                aria-invalid={phoneTouched && !phoneInfo}
                 placeholder="9 1234 5678"
                 className="flex-1 px-3 py-2.5 text-sm focus:outline-none"
               />
             </div>
+            {phoneTouched && !phoneInfo && (
+              <p className="text-xs text-rose-600 mt-1">
+                Escribe los 9 dígitos de tu número, por ejemplo 9 1234 5678 (sin el +56).
+              </p>
+            )}
+            {phoneInfo && !phoneInfo.isMobile && (
+              <p className="text-xs text-amber-700 mt-1">
+                Parece un teléfono fijo. Te lo aceptamos, pero no podremos escribirte por WhatsApp.
+              </p>
+            )}
           </div>
-          {userEmail && (
-            <p className="text-xs text-gray-500">
-              Confirmaciones a <strong>{userEmail}</strong>
-            </p>
-          )}
+          <div>
+            <label htmlFor="correo" className="block text-sm font-medium text-gray-700 mb-1">
+              Correo <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="correo"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              onBlur={() => setEmailTouched(true)}
+              aria-invalid={emailTouched && !emailNorm}
+              placeholder="tucorreo@ejemplo.cl"
+              className={`w-full rounded-xl border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent ${
+                emailTouched && !emailNorm ? 'border-rose-400' : 'border-gray-300'
+              }`}
+            />
+            {emailTouched && !emailNorm ? (
+              <p className="text-xs text-rose-600 mt-1">Escribe un correo válido, por ejemplo nombre@gmail.com.</p>
+            ) : (
+              <p className="text-xs text-gray-500 mt-1">Ahí te enviamos la confirmación de tu pedido.</p>
+            )}
+          </div>
         </section>
 
         {/* ── Dirección ───────────────────────────────────────── */}
@@ -357,8 +401,8 @@ export default function CheckoutClient({
               <div className="flex items-start gap-2 text-orange-800 bg-orange-100 rounded-lg p-3">
                 <MessageCircle size={16} className="shrink-0 mt-0.5" />
                 <p>
-                  Una vez realizada la transferencia, envía el comprobante por WhatsApp al{' '}
-                  <strong>+56 9 5495 2395</strong> para confirmar tu pedido.
+                  Una vez realizada la transferencia, sube la foto o el PDF del comprobante en la
+                  pantalla que sigue (también te enviamos el enlace por correo).
                 </p>
               </div>
             </div>

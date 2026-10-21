@@ -1,14 +1,16 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { X, MessageCircle } from 'lucide-react'
-import { buildCustomerWhatsAppMessage, type OrderForMessage } from '@/lib/orderMessage'
+import { X, Upload } from 'lucide-react'
 
 type Props = {
-  order: OrderForMessage
-  waNumber: string
+  orderId: string
+  /** Enlace wa.me: alternativa si no puede subir el archivo. */
+  whatsappHref: string
+  /** Si ya subió el comprobante no hay nada que recordar. */
+  hasComprobante: boolean
 }
 
-export default function TransferReminderPopup({ order, waNumber }: Props) {
+export default function TransferReminderPopup({ orderId, whatsappHref, hasComprobante }: Props) {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
@@ -16,11 +18,9 @@ export default function TransferReminderPopup({ order, waNumber }: Props) {
     return () => clearTimeout(t)
   }, [])
 
-  if (!visible) return null
+  if (!visible || hasComprobante) return null
 
-  const shortId = order.id.slice(0, 8).toUpperCase()
-  const msg  = buildCustomerWhatsAppMessage(order)
-  const href = `https://wa.me/${waNumber.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`
+  const shortId = orderId.slice(0, 8).toUpperCase()
 
   return (
     <div
@@ -49,43 +49,43 @@ export default function TransferReminderPopup({ order, waNumber }: Props) {
             className="mx-auto w-14 h-14 rounded-full flex items-center justify-center"
             style={{ background: '#FDE8D8' }}
           >
-            <MessageCircle size={28} style={{ color: '#E8621A' }} />
+            <Upload size={28} style={{ color: '#E8621A' }} />
           </div>
           <h2 className="text-lg font-bold text-gray-900">
-            ¡Recuerda enviar el comprobante!
+            ¡Recuerda subir el comprobante!
           </h2>
           <p className="text-sm text-gray-600">
             Tu pedido <span className="font-semibold">#{shortId}</span> está registrado, pero
-            lo procesamos recién cuando recibamos el comprobante de transferencia.
+            lo preparamos recién cuando recibamos el comprobante de transferencia.
           </p>
         </div>
 
         {/* Steps */}
         <ol className="text-sm text-gray-700 space-y-1 list-decimal list-inside">
           <li>Realiza la transferencia por el monto de tu pedido.</li>
-          <li>Toma una captura del comprobante.</li>
-          <li>Envíala por WhatsApp tocando el botón de abajo.</li>
+          <li>Toma una captura o foto del comprobante.</li>
+          <li>Súbela aquí mismo, en la página del pedido.</li>
         </ol>
 
         {/* CTA */}
         <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
+          href="#comprobante"
           onClick={() => setVisible(false)}
           className="flex items-center justify-center gap-2 w-full py-3 rounded-full text-white text-sm font-semibold"
           style={{ background: '#E8621A' }}
         >
-          <MessageCircle size={16} />
-          Enviar comprobante por WhatsApp
+          <Upload size={16} />
+          Subir comprobante
         </a>
 
-        <button
-          onClick={() => setVisible(false)}
-          className="w-full text-xs text-gray-400 hover:text-gray-600 text-center py-1"
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full text-xs text-gray-500 hover:text-gray-700 text-center py-1 underline"
         >
-          Ya lo envié, cerrar
-        </button>
+          ¿No puedes subirlo? Envíalo por WhatsApp
+        </a>
       </div>
     </div>
   )

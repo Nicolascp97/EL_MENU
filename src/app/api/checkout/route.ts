@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buyOrderFromUuid, createWebpayPlus } from '@/lib/transbank'
 import { checkOrigin } from '@/lib/csrf'
+import { validateContact } from '@/lib/checkoutContact'
 import type { UserRole, OrderItem } from '@/types/database'
 
 type Body = {
@@ -10,6 +11,7 @@ type Body = {
   address: string
   commune: string
   phone: string
+  email: string
   name: string
   notes?: string
   is_mayorista?: boolean
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Tu carrito está vacío.' }, { status: 400 })
   }
   if (!body.address?.trim() || !body.commune?.trim() || !body.phone?.trim()) {
-    return NextResponse.json({ error: 'Completá dirección, comuna y teléfono.' }, { status: 400 })
+    return NextResponse.json({ error: 'Completa dirección, comuna y teléfono.' }, { status: 400 })
   }
 
   if (body.items.length > MAX_ITEMS) {
@@ -63,8 +65,9 @@ export async function POST(req: NextRequest) {
   if (body.address.trim().length > 200) {
     return NextResponse.json({ error: 'Dirección demasiado larga.' }, { status: 400 })
   }
-  if (body.phone.trim().length > 20) {
-    return NextResponse.json({ error: 'Teléfono inválido.' }, { status: 400 })
+  const contact = validateContact(body)
+  if (!contact.ok) {
+    return NextResponse.json({ error: contact.error }, { status: 400 })
   }
   if (body.notes && body.notes.length > 500) {
     return NextResponse.json({ error: 'Las notas no pueden superar 500 caracteres.' }, { status: 400 })
@@ -174,7 +177,8 @@ export async function POST(req: NextRequest) {
       customer_type: useWholesale ? 'mayorista' : 'minorista',
       address: body.address.trim(),
       commune: body.commune,
-      phone: body.phone.trim(),
+      phone: contact.phone,
+      customer_email: contact.email,
       notes: body.notes?.trim() || null,
       payment_status: 'pendiente',
       payment_method: 'webpay',

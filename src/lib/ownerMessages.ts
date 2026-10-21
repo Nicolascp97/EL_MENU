@@ -34,6 +34,8 @@ export type OrderRow = {
   name?:           string | null
   notes?:          string | null
   customer_type?:  'minorista' | 'mayorista' | null
+  /** Correo del cliente (obligatorio en pedidos nuevos; los viejos no lo tienen). */
+  customer_email?: string | null
   items:           OrderItemRow[]
 }
 
@@ -162,7 +164,7 @@ export function orderTemplateParams(o: OrderRow, kind: PaymentKind): string[] {
 
 // ─── Correo ──────────────────────────────────────────────────────────────────
 
-export type EmailPayload = { subject: string; html: string; text: string }
+export type EmailPayload = { subject: string; html: string; text: string; replyTo?: string }
 
 export function orderEmail(o: OrderRow, kind: PaymentKind): EmailPayload {
   const id      = shortId(o.id)
@@ -222,6 +224,66 @@ export function orderEmail(o: OrderRow, kind: PaymentKind): EmailPayload {
   ].join('\n')
 
   return { subject, html, text }
+}
+
+// ─── Comprobante de transferencia subido por el cliente ──────────────────────
+
+/** Ruta del admin que redirige al comprobante con una URL firmada de 60 s. */
+export function comprobanteAdminUrl(orderId: string): string {
+  return `${(process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.el-menu.cl').replace(/\/$/, '')}/api/admin/comprobante?orderId=${orderId}`
+}
+
+/** Texto libre (ventana de 24 h abierta). */
+export function comprobanteWhatsAppText(o: OrderRow): string {
+  return [
+    `🧾 *Comprobante recibido* — pedido #${shortId(o.id)}`,
+    '',
+    `👤 ${customerText(o)}`,
+    `📞 ${o.phone}`,
+    `💰 *Total: $${clp(o.total)}*`,
+    '',
+    'El cliente subió su comprobante de transferencia. Míralo y confirma el pago aquí:',
+    comprobanteAdminUrl(o.id),
+  ].join('\n')
+}
+
+/** Las 3 variables de `comprobante_recibido`: nº de pedido, cliente, total. */
+export function comprobanteTemplateParams(o: OrderRow): string[] {
+  return [shortId(o.id), customerText(o), clp(o.total)].map(cleanParam)
+}
+
+export function comprobanteEmail(o: OrderRow): EmailPayload {
+  const id    = shortId(o.id)
+  const name  = o.name?.trim() || 'Sin nombre'
+  const link  = comprobanteAdminUrl(o.id)
+  const panel = panelUrl()
+
+  const html = `
+<div style="font-family:Arial,sans-serif;max-width:600px;color:#222">
+  <h2 style="margin:0 0 4px">🧾 Comprobante recibido — pedido #${id}</h2>
+  <p style="margin:0 0 16px;color:#555">El cliente subió su comprobante de transferencia. Revísalo y confirma el pago.</p>
+  <table style="border-collapse:collapse;margin:0 0 16px">
+    <tr><td style="padding:2px 12px 2px 0;color:#777">Cliente</td><td>${escapeHtml(customerText(o))}</td></tr>
+    <tr><td style="padding:2px 12px 2px 0;color:#777">Teléfono</td><td>${escapeHtml(o.phone)}</td></tr>
+    <tr><td style="padding:2px 12px 2px 0;color:#777">Total</td><td><strong>$${clp(o.total)}</strong></td></tr>
+  </table>
+  <p style="margin:0"><a href="${link}" style="background:#2E7D32;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Ver comprobante</a>
+     &nbsp; <a href="${panel}" style="color:#2E7D32">Abrir panel</a></p>
+  <p style="margin:16px 0 0;color:#777;font-size:12px">Debes tener la sesión de administrador iniciada para ver el comprobante.</p>
+</div>`
+
+  const text = [
+    `Comprobante recibido — pedido #${id}`,
+    '',
+    `Cliente: ${customerText(o)}`,
+    `Teléfono: ${o.phone}`,
+    `Total: $${clp(o.total)}`,
+    '',
+    `Ver comprobante: ${link}`,
+    `Panel: ${panel}`,
+  ].join('\n')
+
+  return { subject: `🧾 Comprobante recibido — pedido #${id} — ${name} — $${clp(o.total)}`, html, text }
 }
 
 // ─── Alertas (correo simple) ─────────────────────────────────────────────────

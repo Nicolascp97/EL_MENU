@@ -14,10 +14,12 @@ const API_URL    = 'https://api.resend.com/emails'
 const TIMEOUT_MS = 10_000
 
 export type EmailMessage = {
-  to:      string
-  subject: string
-  html:    string
-  text:    string
+  to:       string
+  subject:  string
+  html:     string
+  text:     string
+  /** Adónde van las respuestas del destinatario (ej: el cliente le responde a Celso). */
+  replyTo?: string
 }
 
 export type EmailResult =
@@ -41,7 +43,10 @@ export async function sendEmail(msg: EmailMessage): Promise<EmailResult> {
     const res = await fetch(API_URL, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body:    JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+      body:    JSON.stringify({
+        from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text,
+        ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+      }),
       signal:  controller.signal,
     })
     const text = await res.text().catch(() => '')

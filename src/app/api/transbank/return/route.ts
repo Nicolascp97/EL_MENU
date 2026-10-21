@@ -1,7 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createWebpayPlus } from '@/lib/transbank'
-import { notifyPedidoWebpay, notifyStockBajo, type OrderRow } from '@/lib/notify'
+import { notifyPedidoWebpay, notifyConfirmacionCliente, notifyStockBajo, type OrderRow } from '@/lib/notify'
 
 /**
  * Endpoint de retorno que Transbank invoca después del flujo de pago.
@@ -125,7 +125,7 @@ async function handleReturn(req: Request): Promise<Response> {
     // 1. Verificar idempotencia: solo procesar si aún está pendiente
     const { data: existingOrder } = await admin
       .from('orders')
-      .select('id, payment_status, total, phone, commune, address, name, notes, customer_type, items')
+      .select('id, payment_status, total, phone, commune, address, name, notes, customer_type, customer_email, items')
       .eq('transbank_token', tokenWs)
       .maybeSingle()
 
@@ -194,7 +194,7 @@ async function handleReturn(req: Request): Promise<Response> {
       })
       .eq('transbank_token', tokenWs!)
       .eq('payment_status', 'pendiente')
-      .select('id, total, phone, commune, address, name, notes, customer_type, items')
+      .select('id, total, phone, commune, address, name, notes, customer_type, customer_email, items')
       .maybeSingle()
 
     if (authorized && order) {
@@ -207,7 +207,12 @@ async function handleReturn(req: Request): Promise<Response> {
         .filter(Boolean) as string[]
 
       after(async () => {
-        await notifyPedidoWebpay(order as OrderRow)
+        // Aviso al dueño y confirmación al cliente son independientes: si uno
+        // falla el otro igual sale (el pago ya quedó registrado).
+        await Promise.allSettled([
+          notifyPedidoWebpay(order as OrderRow),
+          notifyConfirmacionCliente(order as OrderRow, 'webpay'),
+        ])
 
         // Alerta de stock bajo: productos con ≤5 unidades tras el pedido
         if (productIds.length) {

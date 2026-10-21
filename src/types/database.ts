@@ -66,6 +66,9 @@ export type Order = {
   payment_status: PaymentStatus
   payment_method: PaymentMethod | null
   transbank_token: string | null
+  customer_email?: string | null
+  comprobante_path?: string | null
+  comprobante_at?: string | null
   created_at: string
 }
 

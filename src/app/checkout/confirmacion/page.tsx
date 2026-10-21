@@ -1,12 +1,16 @@
 import Link from 'next/link'
+import QRCode from 'qrcode'
 import { CheckCircle2, XCircle, AlertCircle, Phone, Banknote } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatPrice } from '@/lib/utils'
+import { buildWhatsAppHref } from '@/lib/orderMessage'
+import { BANK_DATA } from '@/lib/bankData'
 import Navbar from '@/components/catalog/Navbar'
 import type { Order } from '@/types/database'
 import ConfirmarPedidoWhatsAppButton from './ConfirmarPedidoWhatsAppButton'
 import ClearCartOnConfirm from './ClearCartOnConfirm'
 import TransferReminderPopup from './TransferReminderPopup'
+import ComprobanteUploader from './ComprobanteUploader'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +28,13 @@ function traducirTipoPago(code: string | null | undefined): string {
     case 'P':  return 'Prepago'
     default:   return code ?? '—'
   }
+}
+
+/** "cliente@gmail.com" → "cl***@gmail.com": la página se abre solo con el id del pedido. */
+function maskEmail(email: string): string {
+  const [user, domain] = email.split('@')
+  if (!domain) return email
+  return `${user.slice(0, 2)}***@${domain}`
 }
 
 function formatFecha(isoString: string | null | undefined): string {
@@ -49,6 +60,8 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
   type OrderWithTbk = Order & {
     name?: string | null
     customer_type?: 'minorista' | 'mayorista' | null
+    customer_email?: string | null
+    comprobante_at?: string | null
     transbank_authorization_code?: string | null
     transbank_card_last4?: string | null
     transbank_payment_type?: string | null
@@ -66,6 +79,25 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
   const isSuccess   = status === 'success'
   const isCancelled = status === 'cancelled'
   const isTransfer  = status === 'transfer'
+
+  // Chat de WhatsApp con el pedido armado. Es solo un canal de consulta: el
+  // pedido ya le llegó al restaurante por el servidor. El QR es el mismo enlace,
+  // para abrirlo desde el celular cuando el cliente compra desde un PC.
+  const waNumber = process.env.NEXT_PUBLIC_WA_NUMBER ?? '56954952395'
+  const orderForWa = order && {
+    id:             order.id,
+    total:          order.total,
+    address:        `${order.address}, ${order.commune}`,
+    name:           order.name,
+    customer_type:  order.customer_type,
+    payment_method: order.payment_method,
+    notes:          order.notes,
+    items:          order.items,
+  }
+  const waHref = orderForWa ? buildWhatsAppHref(waNumber, orderForWa) : null
+  const qrSvg  = waHref
+    ? await QRCode.toString(waHref, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })
+    : null
 
   // ¿Tiene datos de comprobante Transbank completos?
   const hasReceipt = isSuccess && order?.transbank_authorization_code
@@ -89,17 +121,23 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
               <XCircle className="mx-auto text-rose-600" size={72} strokeWidth={1.5} />
             )}
             <h1 className="text-2xl md:text-3xl font-bold mt-4" style={{ fontFamily: 'var(--font-fraunces)' }}>
-              {isSuccess   && '¡Pago aprobado! Falta 1 paso'}
-              {isTransfer  && '¡Pedido recibido!'}
+              {(isSuccess || isTransfer) && '¡Pedido recibido!'}
               {isCancelled && 'Pago cancelado'}
               {!isSuccess && !isTransfer && !isCancelled && 'No pudimos procesar el pago'}
             </h1>
             <p className="text-gray-600 mt-2 text-sm">
-              {isSuccess   && 'Para que el restaurante reciba tu pedido, toca el botón de WhatsApp de abajo.'}
-              {isTransfer  && 'Ya estamos esperando tu transferencia. Envía el comprobante por WhatsApp para confirmar el despacho.'}
-              {isCancelled && 'No se cobró nada. Podés volver al catálogo y reintentar cuando quieras.'}
-              {!isSuccess && !isTransfer && !isCancelled && 'No te cobraron nada. Probá de nuevo o contáctanos si el problema persiste.'}
+              {isSuccess   && 'Tu pago fue aprobado y ya le avisamos al restaurante.'}
+              {isTransfer  && (order?.comprobante_at
+                ? 'Ya le avisamos al restaurante y recibimos tu comprobante.'
+                : 'Ya le avisamos al restaurante. Falta tu comprobante de transferencia: súbelo más abajo y preparamos tu pedido.')}
+              {isCancelled && 'No se cobró nada. Puedes volver al catálogo y reintentar cuando quieras.'}
+              {!isSuccess && !isTransfer && !isCancelled && 'No te cobraron nada. Prueba de nuevo o contáctanos si el problema persiste.'}
             </p>
+            {(isSuccess || isTransfer) && order?.customer_email && (
+              <p className="text-gray-500 mt-1 text-xs">
+                Te enviamos la confirmación a <strong>{maskEmail(order.customer_email)}</strong>.
+              </p>
+            )}
           </div>
 
           {/* ── Resumen del pedido ── */}
@@ -131,22 +169,6 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
                 </div>
               )}
             </div>
-          )}
-
-          {/* ── Botón naranjo: confirmar pedido por WhatsApp del cliente ── */}
-          {order && (isSuccess || isTransfer) && (
-            <ConfirmarPedidoWhatsAppButton
-              order={{
-                id:             order.id,
-                total:          order.total,
-                address:        `${order.address}, ${order.commune}`,
-                name:           order.name,
-                customer_type:  order.customer_type,
-                payment_method: order.payment_method,
-                notes:          order.notes,
-                items:          order.items,
-              }}
-            />
           )}
 
           {/* ── Comprobante Transbank (requerido por Transbank para validación) ── */}
@@ -188,40 +210,47 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
             </div>
           )}
 
-          {/* ── Instrucciones de transferencia ── */}
-          {isTransfer && (
-            <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm space-y-2">
-              <p className="font-semibold text-orange-900">¿Cómo confirmar tu pedido?</p>
-              <ol className="list-decimal list-inside space-y-1 text-gray-700">
-                <li>Realiza la transferencia por el monto indicado arriba.</li>
-                <li>Toma una foto o captura del comprobante.</li>
-                <li>Envíala por WhatsApp al <strong>+56 9 5495 2395</strong>.</li>
-              </ol>
-              <p className="text-gray-500 text-xs">Tu pedido se prepara y despacha una vez confirmado el pago.</p>
-            </div>
+          {/* ── Transferencia: datos bancarios + subir comprobante ── */}
+          {isTransfer && order && (
+            <>
+              <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm space-y-2">
+                <p className="font-semibold text-orange-900">¿Cómo confirmar tu pedido?</p>
+                <ol className="list-decimal list-inside space-y-1 text-gray-700">
+                  <li>Transfiere {formatPrice(order.total)} a la cuenta de abajo.</li>
+                  <li>Toma una foto o captura del comprobante.</li>
+                  <li>Súbela aquí mismo, en el recuadro de abajo.</li>
+                </ol>
+                <dl className="space-y-0.5 text-gray-700 pt-2 border-t border-orange-200">
+                  <div className="flex gap-2"><dt className="text-gray-500 w-28 shrink-0">Nombre</dt><dd className="font-medium">{BANK_DATA.razon}</dd></div>
+                  <div className="flex gap-2"><dt className="text-gray-500 w-28 shrink-0">RUT</dt><dd className="font-mono">{BANK_DATA.rut}</dd></div>
+                  <div className="flex gap-2"><dt className="text-gray-500 w-28 shrink-0">Banco</dt><dd>{BANK_DATA.banco} · {BANK_DATA.tipo}</dd></div>
+                  <div className="flex gap-2"><dt className="text-gray-500 w-28 shrink-0">N° de cuenta</dt><dd className="font-mono font-semibold">{BANK_DATA.numero}</dd></div>
+                </dl>
+                <p className="text-gray-500 text-xs">Tu pedido se prepara y despacha una vez confirmado el pago.</p>
+              </div>
+
+              {order.payment_status === 'pendiente' && (
+                <ComprobanteUploader orderId={order.id} uploaded={Boolean(order.comprobante_at)} />
+              )}
+
+              {/* Recordatorio a los 3 s, solo si todavía no subió el comprobante */}
+              {waHref && (
+                <TransferReminderPopup
+                  orderId={order.id}
+                  whatsappHref={waHref}
+                  hasComprobante={Boolean(order.comprobante_at) || order.payment_status !== 'pendiente'}
+                />
+              )}
+            </>
           )}
 
-          {/* ── Popup recordatorio transferencia (aparece a los 3s) ── */}
-          {isTransfer && order && (
-            <TransferReminderPopup
-              order={{
-                id:             order.id,
-                total:          order.total,
-                address:        `${order.address}, ${order.commune}`,
-                name:           order.name,
-                customer_type:  order.customer_type,
-                payment_method: order.payment_method,
-                notes:          order.notes,
-                items:          order.items,
-              }}
-              waNumber={process.env.NEXT_PUBLIC_WA_NUMBER ?? '56954952395'}
-            />
+          {/* ── WhatsApp: solo para consultas (el pedido ya llegó al restaurante) ── */}
+          {order && waHref && (isSuccess || isTransfer) && (
+            <ConfirmarPedidoWhatsAppButton href={waHref} qrSvg={qrSvg} />
           )}
 
           {/* ── Botones de acción ── */}
           <div className="mt-6 flex flex-col gap-2">
-            {/* botón "Enviar comprobante" eliminado — reemplazado por el popup automático */}
-
             <Link
               href="/catalogo"
               className={`block w-full text-center px-4 py-3 rounded-full text-sm font-semibold ${

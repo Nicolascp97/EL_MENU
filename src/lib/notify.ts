@@ -38,8 +38,10 @@ import {
 import { sendEmail, isEmailConfigured, type EmailResult } from './email'
 import {
   orderWhatsAppText, orderTemplateParams, orderEmail, alertEmail,
+  comprobanteWhatsAppText, comprobanteTemplateParams, comprobanteEmail,
   type OrderRow, type PaymentKind, type EmailPayload,
 } from './ownerMessages'
+import { customerOrderEmail } from './customerMessages'
 
 export type { OrderRow, PaymentKind } from './ownerMessages'
 
@@ -304,6 +306,46 @@ export async function notifyPedidoTransferencia(order: OrderRow): Promise<void> 
 
 export async function notifyPedidoWebpay(order: OrderRow): Promise<void> {
   await notifyPedido('pedido_webpay', order, 'webpay')
+}
+
+// ─── Confirmación al CLIENTE por correo ──────────────────────────────────────
+
+/**
+ * Correo de "Recibimos tu pedido" al correo que dejó el cliente. Pasa por la
+ * bandeja `notifications` como todo aviso, así que se reintenta si Resend falla.
+ * Los pedidos viejos no tienen correo: en ese caso no se manda nada.
+ */
+export async function notifyConfirmacionCliente(order: OrderRow, kind: PaymentKind): Promise<void> {
+  const to = order.customer_email?.trim()
+  if (!to) return
+  if (!isEmailConfigured()) {
+    console.error('[notify] correo no configurado: no se manda la confirmación al cliente.')
+    return
+  }
+  await dispatch('confirmacion_cliente', order.id, [
+    { channel: 'email', recipient: to, payload: customerOrderEmail(order, kind) },
+  ])
+}
+
+// ─── Comprobante de transferencia subido por el cliente ──────────────────────
+
+export async function notifyComprobante(order: OrderRow): Promise<void> {
+  const admin    = createAdminClient()
+  const phones   = ownerPhones()
+  const open     = await phonesWithOpenWindow(admin, phones)
+  const template: TemplatePayload = { template: 'comprobante_recibido', params: comprobanteTemplateParams(order) }
+  const text     = comprobanteWhatsAppText(order)
+
+  if (phones.length === 0) console.error('[notify] OWNER_WHATSAPP_TO no está configurado: no se manda WhatsApp.')
+
+  await dispatch('comprobante_recibido', order.id, [
+    ...phones.map(p => ({
+      channel:   'whatsapp' as const,
+      recipient: p,
+      payload:   open.has(p) ? { text, fallback: template } : template,
+    })),
+    ...emailDeliveries(comprobanteEmail(order)),
+  ])
 }
 
 // ─── 3. Nueva solicitud de registro MAYORISTA ────────────────────────────────

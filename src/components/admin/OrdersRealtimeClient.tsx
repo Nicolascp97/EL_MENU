@@ -470,6 +470,32 @@ function OrderCard({ order, updating, onUpdateStatus }: {
       <p style={{ margin: '0 0 1px', fontSize: 12, fontWeight: 600, color: '#3A4A3E' }}>{order.phone}</p>
       <p style={{ margin: '0 0 10px', fontSize: 11, color: '#9DC4AA' }}>{order.address}, {order.commune}</p>
 
+      {/* Transferencia: ¿el cliente ya subió el comprobante? */}
+      {order.payment_method === 'transfer' && order.payment_status === 'pendiente' && (
+        order.comprobante_at ? (
+          <a
+            href={`/api/admin/comprobante?orderId=${order.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: 'block', margin: '0 0 10px', padding: '7px 10px', borderRadius: 8,
+              background: '#E8F5E9', border: '1px solid #A5D6A7', color: '#1B5E20',
+              fontSize: 12, fontWeight: 700, textDecoration: 'none', textAlign: 'center',
+            }}
+          >
+            🧾 Comprobante recibido · Ver comprobante
+          </a>
+        ) : (
+          <p style={{
+            margin: '0 0 10px', padding: '6px 10px', borderRadius: 8,
+            background: '#FFF8E1', border: '1px solid #FFE082', color: '#8D6E00',
+            fontSize: 11, fontWeight: 600, textAlign: 'center',
+          }}>
+            ⏳ Transferencia sin comprobante todavía
+          </p>
+        )
+      )}
+
       {/* Items */}
       <div style={{ borderTop: '1px solid #F0F7F1', paddingTop: 8, marginBottom: 10 }}>
         {(showAll ? items : items.slice(0, 3)).map((item, i) => {
@@ -509,6 +535,9 @@ function OrderCard({ order, updating, onUpdateStatus }: {
           }}>
             {order.notes && (
               <p style={{ margin: '0 0 2px' }}>📝 <strong>Nota:</strong> {order.notes}</p>
+            )}
+            {order.customer_email && (
+              <p style={{ margin: '0 0 2px' }}>✉️ <strong>Correo:</strong> {order.customer_email}</p>
             )}
             <p style={{ margin: 0 }}>
               💳 <strong>Pago:</strong>{' '}

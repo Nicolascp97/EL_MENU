@@ -61,8 +61,9 @@
 1. **Catálogo dual** — Minorista y mayorista comparten DB pero ven precios distintos. Productos pueden marcarse `wholesale_only` (caja/saco) o `featured` (sección Ofertas).
 2. **Checkout end-to-end** — Carrito Zustand persistente · validación server-side de stock/precios/zona · pago real con Webpay o transferencia con datos bancarios reales · idempotencia con `transbank_token`.
 3. **Menucito (chat IA)** — Claude con tool use: `buscar_productos`, `ver_zonas`, `agregar_al_carrito`. FAB en cada página excepto admin. Bienvenida automática.
-4. **Notificación automática al dueño por WhatsApp y correo** — 5 eventos: `pedido_transferencia`, `pedido_webpay`, `registro_mayorista`, `mayorista_aprobado` (solo correo), `stock_bajo`. Incluye la nota del cliente. Con la ventana de 24 h abierta llega la lista de productos ordenada (texto libre); con la ventana cerrada llega una plantilla resumen con botón "Ver productos" que responde la lista. Sin n8n.
-5. **Botón naranjo en confirmación** — Después de pagar, el cliente toca un botón que abre WhatsApp en su teléfono con el pedido formateado idéntico a la notificación automática. El mensaje le llega al dueño desde el WhatsApp real del cliente (sirve como respaldo y abre el chat para responder).
+4. **Notificación automática al dueño por WhatsApp y correo** — 6 eventos: `pedido_transferencia`, `pedido_webpay`, `comprobante_recibido`, `registro_mayorista`, `mayorista_aprobado` (solo correo), `stock_bajo`. Incluye la nota del cliente. Con la ventana de 24 h abierta llega la lista de productos ordenada (texto libre); con la ventana cerrada llega una plantilla resumen con botón "Ver productos" que responde la lista. Sin n8n.
+5. **Confirmación al cliente (sin depender de WhatsApp)** — El correo del cliente es obligatorio en el checkout (`orders.customer_email`) y el teléfono se normaliza siempre a E.164 (`lib/phone.ts`). Al crear el pedido (transferencia) o al aprobarse el pago (Webpay) se le manda un correo "Recibimos tu pedido" (evento `confirmacion_cliente`, `Reply-To` = correo del negocio). La página `/checkout/confirmacion` dice que el pedido ya llegó al restaurante; WhatsApp es solo un canal de consulta (botón secundario + QR en pantallas anchas para abrirlo desde el celular).
+5b. **Comprobante de transferencia subido desde la web** — En una transferencia el cliente sube la foto/PDF del comprobante en la página de confirmación (`POST /api/checkout/comprobante`, máx. 4 MB, tipo verificado por firma de bytes, bucket privado `comprobantes`). Al subirlo, Celso recibe aviso `comprobante_recibido` (WhatsApp + correo) y en el correo hay un enlace a `GET /api/admin/comprobante?orderId=…`, que exige rol admin y redirige a una URL firmada de 60 s.
 6. **Panel admin** — Kanban de pedidos en tiempo real (Realtime), edición inline de productos/zonas, toggle activo/destacado/stock, aprobación de mayoristas, cancelación con doble confirmación.
 7. **Recetas semanales con IA** — Cron Vercel lunes 6:00 AM genera 6 recetas con Claude usando productos en temporada. Listadas en el home.
 8. **Modo mantenimiento** — Variable de entorno `MAINTENANCE_MODE=true` activa una página 503 desde `proxy.ts` sin necesidad de redeploy.
@@ -99,7 +100,9 @@ Cliente (web)         Cliente (WhatsApp)              Dueño
 ## Modelo de datos (resumen)
 
 - `products` — 144 ítems · `price` minorista, `price_wholesale` opcional, `unit` (kg/unid/paq/…), `stock`, `featured`, `wholesale_only`, `active`
-- `orders` — `items` JSONB con `unit_price` por línea · `customer_type` ('minorista'|'mayorista') · `name`, `phone`, `address`, `commune`, `total`, `payment_method`, `payment_status`, `status` (kanban: nuevo→preparando→listo→en_camino→entregado/cancelado) · campos Transbank al pagar
+- `orders` — `items` JSONB con `unit_price` por línea · `customer_type` ('minorista'|'mayorista') · `name`, `phone` (siempre E.164), `customer_email` (migración 0020; nullable: los pedidos anteriores no lo tienen), `address`, `commune`, `total`, `payment_method`, `payment_status`, `status` (kanban: nuevo→preparando→listo→en_camino→entregado/cancelado) · campos Transbank al pagar · `comprobante_path` / `comprobante_at` (transferencia, migración 0020)
+- `notifications` (0018) — bandeja de salida de avisos con reintentos · `whatsapp_contacts` (0019) — ventana de 24 h del dueño
+- Storage: bucket público `product-images`; bucket PRIVADO `comprobantes` (solo service role; ruta `<orderId>/<timestamp>.<ext>`)
 - `zones` — 27 comunas RM, `delivery_price`, `min_order`, `min_order_wholesale`
 - `profiles` — extiende `auth.users` con `role` ('minorista'|'mayorista'|'admin')
 - `categories`, `recipes` (IA), `conversations` (Menucito web)
@@ -122,6 +125,8 @@ elmenu-app/
 │   │   └── api/
 │   │       ├── chat/                              # Menucito (tool use loop)
 │   │       ├── checkout/, checkout/transfer/      # creación de orden
+│   │       ├── checkout/comprobante/              # subida del comprobante de transferencia
+│   │       ├── admin/comprobante/                 # admin → URL firmada (60 s) del comprobante
 │   │       ├── transbank/return/                  # commit + idempotencia
 │   │       ├── admin/, notify/registro/           # endpoints internos
 │   │       ├── webhook/ycloud/                    # eventos de WhatsApp (ventana 24 h, botón)
@@ -131,7 +136,10 @@ elmenu-app/
 │   │   ├── notify.ts          # avisos al dueño: bandeja notifications + reintentos
 │   │   ├── ownerMessages.ts   # texto de los avisos (WhatsApp y correo)
 │   │   ├── whatsapp.ts, email.ts  # clientes YCloud y Resend
-│   │   ├── orderMessage.ts    # mensaje que el CLIENTE envía por el botón naranjo
+│   │   ├── customerMessages.ts  # correo de confirmación al CLIENTE
+│   │   ├── phone.ts, emailAddress.ts, checkoutContact.ts  # validación de contacto (puros, con tests)
+│   │   ├── fileType.ts, bankData.ts  # tipo real de archivo por bytes; datos bancarios compartidos
+│   │   ├── orderMessage.ts    # mensaje wa.me del cliente (botón de consulta y QR)
 │   │   ├── transbank.ts, csrf.ts, generateRecipes.ts
 │   │   └── supabase/{client,server,admin}.ts
 │   ├── hooks/                 # Zustand: useCart, useChat, useChatStore
@@ -150,7 +158,7 @@ elmenu-app/
 
 ## Sistemas externos (importantes para entender el flujo completo)
 
-- **YCloud (WhatsApp Business API)** — WABA `1924387368966214`, número emisor +56978025768 (chip dedicado del negocio, display name "Agente Ia"). Plantillas UTILITY aprobadas: `pedido_web_resumen` (8 vars + botón "Ver productos"), `alerta_stock_bajo`, `registro_mayorista_nuevo`. Costo ≈ US$0,02 por plantilla; el texto libre dentro de la ventana de 24 h es gratis. Recargar saldo en el panel de YCloud. Su webhook apunta a `/api/webhook/ycloud` (valida `YCloud-Signature` con `YCLOUD_WEBHOOK_SECRET`).
+- **YCloud (WhatsApp Business API)** — WABA `1924387368966214`, número emisor +56978025768 (chip dedicado del negocio, display name "Agente Ia"). Plantillas UTILITY aprobadas: `pedido_web_resumen` (8 vars + botón "Ver productos"), `alerta_stock_bajo`, `registro_mayorista_nuevo`, `comprobante_recibido` (3 vars: nº de pedido, cliente, total). Costo ≈ US$0,02 por plantilla; el texto libre dentro de la ventana de 24 h es gratis. Recargar saldo en el panel de YCloud. Su webhook apunta a `/api/webhook/ycloud` (valida `YCloud-Signature` con `YCLOUD_WEBHOOK_SECRET`).
 - **Ventana de 24 h:** el dueño la abre escribiéndole al número emisor o tocando un botón. `whatsapp_contacts` guarda cuándo. Con ventana abierta el pedido llega como lista ordenada; con ventana cerrada, como plantilla resumen. Las variables de plantilla no admiten saltos de línea, por eso no se usan para la lista de productos.
 - **Resend** — correo con el detalle completo del pedido desde `avisos@el-menu.cl` (dominio verificado, región sa-east-1).
 - **Tabla `notifications`** — cada aviso se guarda antes de enviarse; si falla queda `pendiente` y `/api/cron/reintentar-avisos` (cada 5 min) lo reintenta. Para auditar: `select event,status,attempts,last_error from notifications order by created_at desc`.
@@ -165,7 +173,7 @@ elmenu-app/
 - ❌ **No tiene app mobile nativa.** Es web responsive.
 - ❌ **No integra logística externa** (Uber, Rappi). El dueño coordina despacho a mano.
 - ❌ **No procesa devoluciones automáticas.** Se manejan offline por WhatsApp.
-- ❌ **No envía email al cliente.** Al dueño le llega WhatsApp + correo; con el cliente la comunicación es la página de confirmación.
+- ❌ **No manda WhatsApp al cliente.** Al dueño le llega WhatsApp + correo; al cliente, correo (Resend) y la página de confirmación. El WhatsApp al cliente queda pendiente hasta que Meta apruebe el nombre comercial "El Menú" (hoy "Agente Ia").
 
 ---
 
@@ -174,7 +182,10 @@ elmenu-app/
 - **Next.js 16** rompe APIs antiguas. Antes de tocar cualquier cosa de Next, leer `node_modules/next/dist/docs/` (ver `AGENTS.md`).
 - **`proxy.ts` es el único middleware permitido en Next 16.** `middleware.ts` fue eliminado y NO debe volver. El modo mantenimiento vive dentro de `proxy.ts`.
 - **El panel admin escribe con el client del navegador**, no con service role. Toda escritura admin requiere su política RLS (`is_admin()`). Si una operación admin del panel falla silenciosamente, lo más probable es RLS.
-- **Todo `notify*()` va dentro de `after()`** de `next/server` y la ruta declara `maxDuration = 30`: en Vercel la función se congela al responder y un fetch suelto muere a medio vuelo (fue la causa de los avisos perdidos de agosto). El texto de los avisos al dueño vive en `ownerMessages.ts`; el mensaje del cliente (botón naranjo), en `orderMessage.ts`.
+- **Todo `notify*()` va dentro de `after()`** de `next/server` y la ruta declara `maxDuration = 30`: en Vercel la función se congela al responder y un fetch suelto muere a medio vuelo (fue la causa de los avisos perdidos de agosto). El texto de los avisos al dueño vive en `ownerMessages.ts`; el correo al cliente, en `customerMessages.ts`; el mensaje wa.me del cliente, en `orderMessage.ts`.
+- **El pedido NO depende de que el cliente toque WhatsApp:** el aviso al dueño sale del servidor. No reintroducir textos tipo "tu pedido todavía no llega al restaurante".
+- **Subidas a Vercel: tope real 4,5 MB por request.** Por eso el comprobante acepta 4 MB y el navegador comprime las fotos grandes antes de subir.
+- **`transbank/return` selecciona columnas a mano:** toda columna nueva que necesite el aviso (ej. `customer_email`) hay que agregarla a ambos `select`, y la migración debe estar aplicada ANTES de desplegar (si no, se rompe el retorno de Webpay).
 - **Las plantillas de WhatsApp NO permiten saltos de línea, tabs ni 4+ espacios en variables**, y Meta recategoriza como MARKETING (más caro) las plantillas de texto genérico. Un nombre de plantilla borrado no se puede reusar por 30 días. Editar una plantilla obliga a re-aprobarla; el texto fijo copiado en `whatsapp.ts → TEMPLATES` debe coincidir.
 - **El admin hace updates optimistas** en `ProductsAdminClient.tsx` sin chequear el resultado del UPDATE — un riesgo conocido pendiente de hardening.
 

@@ -129,3 +129,19 @@ export function buildCustomerWhatsAppMessage(order: OrderForMessage): string {
     'Gracias.',
   ].join('\n')
 }
+
+/** Un QR no puede llevar una URL gigante (tope ~2.900 bytes). */
+const MAX_WA_URL_CHARS = 1_800
+
+/**
+ * Enlace wa.me al chat del negocio con el pedido armado. Un pedido mayorista de
+ * decenas de productos no cabe en una URL (ni en un QR): en ese caso el mensaje
+ * se reduce a una línea con el número de pedido, que alcanza para identificarlo.
+ */
+export function buildWhatsAppHref(waNumber: string, order: OrderForMessage): string {
+  const phone = waNumber.replace(/\D/g, '')
+  const full  = `https://wa.me/${phone}?text=${encodeURIComponent(buildCustomerWhatsAppMessage(order))}`
+  if (full.length <= MAX_WA_URL_CHARS) return full
+  const short = `Hola, tengo una consulta sobre mi pedido #${shortId(order.id)}.`
+  return `https://wa.me/${phone}?text=${encodeURIComponent(short)}`
+}

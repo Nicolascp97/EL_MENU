@@ -12,6 +12,7 @@
  *   - pedido_web_resumen        → 8 variables + botón "Ver productos" (payload)
  *   - alerta_stock_bajo         → 1 variable (lista de productos)
  *   - registro_mayorista_nuevo  → 3 variables (nombre, correo, teléfono)
+ *   - comprobante_recibido      → 3 variables (nº de pedido, cliente, total)
  *
  * Ojo: Meta re-categoriza como MARKETING (más cara y con topes de entrega) las
  * plantillas que suenan genéricas ("hay una novedad..."). Por eso cada aviso
@@ -40,6 +41,8 @@ export const TEMPLATES = {
     '🛒 *Nuevo pedido #{{1}}* en la tienda web.\n\n👤 Cliente: {{2}}\n📞 Teléfono: {{3}}\n📍 Entrega: {{4}}\n💳 Pago: {{5}}\n📝 Nota: {{6}}\n\n📦 Productos: {{7}}\n💰 *Total: ${{8}}*\n\nToca *Ver productos* y te envío la lista ordenada por aquí.',
   alerta_stock_bajo:
     'Alerta de inventario de tu tienda El Menú: tras el último pedido, estos productos quedaron con stock bajo: {{1}}.\n\nActualiza el stock desde el panel de administración para no quedar sin unidades.',
+  comprobante_recibido:
+    'Recibiste un comprobante de transferencia para el pedido #{{1}} de tu tienda El Menú.\n\nCliente: {{2}}\nMonto del pedido: ${{3}}\n\nRevisa el comprobante en el panel de administración, confirma el pago y prepara el despacho.',
   registro_mayorista_nuevo:
     'Se registró una nueva cuenta mayorista en tu tienda El Menú.\n\nNombre: {{1}}\nCorreo: {{2}}\nTeléfono: {{3}}\n\nPuedes revisar y gestionar la cuenta desde el panel de administración.',
 } as const
