@@ -1,5 +1,7 @@
 # El Menú — Estado del Proyecto
 
+> ⚠️ Documento histórico (mayo 2026). El estado vigente está en `blueprint.md`. Correcciones: el deploy es manual por CLI (no hay auto-deploy) y los avisos al dueño ya no usan n8n sino YCloud + Resend directo (oct-2026).
+>
 > Última actualización: **2026-05-25** (Login admin independiente · Notificación WhatsApp en registro · UX confirmación con reenvío)
 > Stack: Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 · Supabase (PG + Auth + Storage + Realtime) · Anthropic Claude Sonnet 4.6 · Kie.ai · Remotion · Transbank Webpay · Vercel
 

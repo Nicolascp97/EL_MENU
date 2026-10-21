@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { notifyMayoristaAprobado } from '@/lib/notify'
 
-// El aviso a n8n corre en `after()`, con hasta 3 intentos (≈24s en el peor caso).
+// El aviso corre en `after()` (WhatsApp + correo, con un reintento inmediato).
 export const maxDuration = 30
 
 /** Verifica que el caller sea admin. */

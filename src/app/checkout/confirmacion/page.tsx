@@ -143,6 +143,7 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
                 name:           order.name,
                 customer_type:  order.customer_type,
                 payment_method: order.payment_method,
+                notes:          order.notes,
                 items:          order.items,
               }}
             />
@@ -210,6 +211,7 @@ export default async function ConfirmacionPage({ searchParams }: { searchParams:
                 name:           order.name,
                 customer_type:  order.customer_type,
                 payment_method: order.payment_method,
+                notes:          order.notes,
                 items:          order.items,
               }}
               waNumber={process.env.NEXT_PUBLIC_WA_NUMBER ?? '56954952395'}

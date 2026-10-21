@@ -2,7 +2,7 @@
 
 > # 🚨 ATENCIÓN — SISTEMA EN PRODUCCIÓN
 >
-> Este proyecto está **LIVE en https://www.el-menu.cl** procesando pedidos y cobros **reales** con Transbank Webpay Plus en modo producción. Cualquier cambio que llegue a `master` se despliega a producción **automáticamente en ~45 segundos** (Vercel + GitHub auto-deploy).
+> Este proyecto está **LIVE en https://www.el-menu.cl** procesando pedidos y cobros **reales** con Transbank Webpay Plus en modo producción. El deploy es **manual por CLI** (`npx vercel --prod --yes`): pushear a `master` NO publica nada.
 >
 > **Un cambio mal hecho puede:**
 > - Caerse pagos reales y perderse plata del dueño
@@ -16,7 +16,7 @@
 > - 🛑 Cambiar o agregar variables de entorno en Vercel
 > - 🛑 Desactivar políticas RLS o borrar columnas de tablas con datos
 > - 🛑 Cambiar `TRANSBANK_ENVIRONMENT` a `integration` (corta los pagos)
-> - 🛑 Tocar el workflow de n8n, las credenciales de YCloud o el chip emisor
+> - 🛑 Tocar las credenciales de YCloud/Resend, las plantillas aprobadas en Meta o el chip emisor
 > - 🛑 Pushear directo a `master` sin haber corrido `npm run build` local y validado que pasa limpio
 >
 > **Si algo deja de funcionar:** el sitio sirve el último deploy `READY`, no el último commit. Si `master` no compila, producción queda **congelada en un commit viejo** y a veces tarda en notarse. Verificar siempre el estado en Vercel Dashboard antes de asumir que el código actual es el que corre.
@@ -40,8 +40,8 @@
 | Datos + Auth | Supabase (PostgreSQL + Auth + Storage + Realtime) |
 | Pagos | Transbank Webpay Plus (production) + Transferencia bancaria |
 | IA conversacional | Anthropic Claude (Menucito web · Sonnet 4.6) |
-| Notificaciones | `notify.ts` → n8n webhook → YCloud → WhatsApp del dueño |
-| Hosting | Vercel (auto-deploy en push a master) |
+| Notificaciones | `notify.ts` → YCloud (WhatsApp) + Resend (correo), con bandeja `notifications` y reintentos por cron |
+| Hosting | Vercel Pro (deploy manual por CLI) |
 
 ---
 
@@ -61,7 +61,7 @@
 1. **Catálogo dual** — Minorista y mayorista comparten DB pero ven precios distintos. Productos pueden marcarse `wholesale_only` (caja/saco) o `featured` (sección Ofertas).
 2. **Checkout end-to-end** — Carrito Zustand persistente · validación server-side de stock/precios/zona · pago real con Webpay o transferencia con datos bancarios reales · idempotencia con `transbank_token`.
 3. **Menucito (chat IA)** — Claude con tool use: `buscar_productos`, `ver_zonas`, `agregar_al_carrito`. FAB en cada página excepto admin. Bienvenida automática.
-4. **Notificación automática al dueño por WhatsApp** — 5 eventos: `pedido_transferencia`, `pedido_webpay`, `registro_mayorista`, `mayorista_aprobado`, `stock_bajo`. Mensaje formateado por n8n y enviado vía YCloud.
+4. **Notificación automática al dueño por WhatsApp y correo** — 5 eventos: `pedido_transferencia`, `pedido_webpay`, `registro_mayorista`, `mayorista_aprobado` (solo correo), `stock_bajo`. Incluye la nota del cliente. Con la ventana de 24 h abierta llega la lista de productos ordenada (texto libre); con la ventana cerrada llega una plantilla resumen con botón "Ver productos" que responde la lista. Sin n8n.
 5. **Botón naranjo en confirmación** — Después de pagar, el cliente toca un botón que abre WhatsApp en su teléfono con el pedido formateado idéntico a la notificación automática. El mensaje le llega al dueño desde el WhatsApp real del cliente (sirve como respaldo y abre el chat para responder).
 6. **Panel admin** — Kanban de pedidos en tiempo real (Realtime), edición inline de productos/zonas, toggle activo/destacado/stock, aprobación de mayoristas, cancelación con doble confirmación.
 7. **Recetas semanales con IA** — Cron Vercel lunes 6:00 AM genera 6 recetas con Claude usando productos en temporada. Listadas en el home.
@@ -83,8 +83,8 @@ Cliente (web)         Cliente (WhatsApp)              Dueño
         ┌──────────────────┼──────────────────┐
         ▼                  ▼                  ▼
    ┌─────────┐       ┌──────────┐      ┌─────────────────┐
-   │Supabase │       │Transbank │      │  n8n webhook    │
-   │ DB+Auth │       │ Webpay+  │      │  + YCloud  + WA │
+   │Supabase │       │Transbank │      │ YCloud + Resend │
+   │ DB+Auth │       │ Webpay+  │      │  → WA + correo  │
    │+Realtime│       │  Plus    │      │  → dueño        │
    └─────────┘       └──────────┘      └─────────────────┘
         ▲                                       ▲
@@ -124,11 +124,14 @@ elmenu-app/
 │   │       ├── checkout/, checkout/transfer/      # creación de orden
 │   │       ├── transbank/return/                  # commit + idempotencia
 │   │       ├── admin/, notify/registro/           # endpoints internos
-│   │       └── cron/generar-recetas/              # cron semanal
+│   │       ├── webhook/ycloud/                    # eventos de WhatsApp (ventana 24 h, botón)
+│   │       └── cron/{generar-recetas,reintentar-avisos}/  # semanal / cada 5 min
 │   ├── components/{catalog,checkout,chat,admin}/
 │   ├── lib/
-│   │   ├── notify.ts          # → n8n (5 eventos)
-│   │   ├── orderMessage.ts    # helper compartido del mensaje (botón + n8n)
+│   │   ├── notify.ts          # avisos al dueño: bandeja notifications + reintentos
+│   │   ├── ownerMessages.ts   # texto de los avisos (WhatsApp y correo)
+│   │   ├── whatsapp.ts, email.ts  # clientes YCloud y Resend
+│   │   ├── orderMessage.ts    # mensaje que el CLIENTE envía por el botón naranjo
 │   │   ├── transbank.ts, csrf.ts, generateRecipes.ts
 │   │   └── supabase/{client,server,admin}.ts
 │   ├── hooks/                 # Zustand: useCart, useChat, useChatStore
@@ -147,9 +150,11 @@ elmenu-app/
 
 ## Sistemas externos (importantes para entender el flujo completo)
 
-- **n8n workflow "El Menú — Notificaciones al Dueño"** — webhook `https://nicoagenteia.app.n8n.cloud/webhook/elmenu-notificaciones`. Valida `x-webhook-secret` y arma el mensaje vía Set node con ternario por `$json.body.event`. HTTP node llama YCloud sendDirectly.
-- **YCloud (WhatsApp Business API)** — número emisor (chip dedicado del negocio) envía al WhatsApp del dueño. Sujeto a la ventana de 24h de WhatsApp.
-- **Plantilla `pedido_elmenu`** — pendiente aprobación Meta. Cuando apruebe, hay que cambiar el HTTP node a `type: template` con 8 variables. Esto elimina el problema de la ventana de 24h.
+- **YCloud (WhatsApp Business API)** — WABA `1924387368966214`, número emisor +56978025768 (chip dedicado del negocio, display name "Agente Ia"). Plantillas UTILITY aprobadas: `pedido_web_resumen` (8 vars + botón "Ver productos"), `alerta_stock_bajo`, `registro_mayorista_nuevo`. Costo ≈ US$0,02 por plantilla; el texto libre dentro de la ventana de 24 h es gratis. Recargar saldo en el panel de YCloud. Su webhook apunta a `/api/webhook/ycloud` (valida `YCloud-Signature` con `YCLOUD_WEBHOOK_SECRET`).
+- **Ventana de 24 h:** el dueño la abre escribiéndole al número emisor o tocando un botón. `whatsapp_contacts` guarda cuándo. Con ventana abierta el pedido llega como lista ordenada; con ventana cerrada, como plantilla resumen. Las variables de plantilla no admiten saltos de línea, por eso no se usan para la lista de productos.
+- **Resend** — correo con el detalle completo del pedido desde `avisos@el-menu.cl` (dominio verificado, región sa-east-1).
+- **Tabla `notifications`** — cada aviso se guarda antes de enviarse; si falla queda `pendiente` y `/api/cron/reintentar-avisos` (cada 5 min) lo reintenta. Para auditar: `select event,status,attempts,last_error from notifications order by created_at desc`.
+- **n8n:** ya NO se usa para los avisos (la instancia cloud dejó de existir en oct-2026). Solo el bot de WhatsApp "Meni" (`/api/webhook/whatsapp`) lo esperaba como transporte y nunca llegó a funcionar en producción.
 
 ---
 
@@ -160,7 +165,7 @@ elmenu-app/
 - ❌ **No tiene app mobile nativa.** Es web responsive.
 - ❌ **No integra logística externa** (Uber, Rappi). El dueño coordina despacho a mano.
 - ❌ **No procesa devoluciones automáticas.** Se manejan offline por WhatsApp.
-- ❌ **No envía email** transaccional. Toda la comunicación con el dueño es WhatsApp; con el cliente es la página de confirmación.
+- ❌ **No envía email al cliente.** Al dueño le llega WhatsApp + correo; con el cliente la comunicación es la página de confirmación.
 
 ---
 
@@ -169,8 +174,8 @@ elmenu-app/
 - **Next.js 16** rompe APIs antiguas. Antes de tocar cualquier cosa de Next, leer `node_modules/next/dist/docs/` (ver `AGENTS.md`).
 - **`proxy.ts` es el único middleware permitido en Next 16.** `middleware.ts` fue eliminado y NO debe volver. El modo mantenimiento vive dentro de `proxy.ts`.
 - **El panel admin escribe con el client del navegador**, no con service role. Toda escritura admin requiere su política RLS (`is_admin()`). Si una operación admin del panel falla silenciosamente, lo más probable es RLS.
-- **`notify.ts` envía campos sueltos al webhook**, no el mensaje completo. El texto se arma en el Set node de n8n. El botón naranjo y el Set node deben producir el MISMO formato — el helper `orderMessage.ts` es la fuente de verdad para ambos.
-- **Las plantillas de WhatsApp NO permiten saltos de línea, tabs ni 4+ espacios en variables.** Eso afecta el diseño de la plantilla `pedido_elmenu` (productos van en una sola línea separados por `·`).
+- **Todo `notify*()` va dentro de `after()`** de `next/server` y la ruta declara `maxDuration = 30`: en Vercel la función se congela al responder y un fetch suelto muere a medio vuelo (fue la causa de los avisos perdidos de agosto). El texto de los avisos al dueño vive en `ownerMessages.ts`; el mensaje del cliente (botón naranjo), en `orderMessage.ts`.
+- **Las plantillas de WhatsApp NO permiten saltos de línea, tabs ni 4+ espacios en variables**, y Meta recategoriza como MARKETING (más caro) las plantillas de texto genérico. Un nombre de plantilla borrado no se puede reusar por 30 días. Editar una plantilla obliga a re-aprobarla; el texto fijo copiado en `whatsapp.ts → TEMPLATES` debe coincidir.
 - **El admin hace updates optimistas** en `ProductsAdminClient.tsx` sin chequear el resultado del UPDATE — un riesgo conocido pendiente de hardening.
 
 ---
@@ -186,7 +191,8 @@ npm install
 #   NEXT_PUBLIC_APP_URL (en dev: http://localhost:3000)
 #   TRANSBANK_ENVIRONMENT=integration  (NUNCA production en dev)
 #   CRON_SECRET
-#   N8N_WEBHOOK_BASE_URL, N8N_WEBHOOK_SECRET (opcional en dev; si faltan, notify.ts hace console.log y no rompe)
+#   YCLOUD_API_KEY, YCLOUD_FROM, YCLOUD_WEBHOOK_SECRET, OWNER_WHATSAPP_TO, OWNER_EMAIL_TO, RESEND_API_KEY, NOTIFY_EMAIL_FROM
+#   (si faltan, notify.ts lo registra con console.error y no rompe el pedido; ver .env.example)
 npm run dev
 ```
 

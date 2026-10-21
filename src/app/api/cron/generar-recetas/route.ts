@@ -4,6 +4,15 @@ import { generateAndSaveRecipes } from '@/lib/generateRecipes'
 
 export const maxDuration = 60
 
+/**
+ * Vercel Cron llama con GET (lunes 6:00, ver vercel.json). Antes esta ruta solo
+ * exportaba POST, así que el cron recibía 405 y las recetas no se renovaban
+ * desde julio. POST queda para dispararla a mano con curl.
+ */
+export async function GET(req: Request) {
+  return POST(req)
+}
+
 export async function POST(req: Request) {
   const auth = req.headers.get('authorization') ?? ''
   const cronSecret = process.env.CRON_SECRET ?? ''

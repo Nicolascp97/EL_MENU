@@ -1,7 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createWebpayPlus } from '@/lib/transbank'
-import { notifyPedidoWebpay, notifyStockBajo } from '@/lib/notify'
+import { notifyPedidoWebpay, notifyStockBajo, type OrderRow } from '@/lib/notify'
 
 /**
  * Endpoint de retorno que Transbank invoca después del flujo de pago.
@@ -15,17 +15,6 @@ import { notifyPedidoWebpay, notifyStockBajo } from '@/lib/notify'
  * 4. Timeout (>5 min sin acción)  → llega solo TBK_ORDEN_COMPRA + TBK_ID_SESION.
  *    → buscar orden por buy_order y marcar como cancelado.
  */
-
-type OrderRow = {
-  id: string
-  total: number
-  phone: string
-  commune: string
-  address: string
-  name?: string | null
-  customer_type?: 'minorista' | 'mayorista' | null
-  items: { product_name: string; qty: number; unit: string; unit_price: number; unit_qty?: number | null }[]
-}
 
 type OrderRowWithItems = OrderRow & { items: { product_id?: string; product_name: string; qty: number; unit: string }[] }
 
@@ -136,7 +125,7 @@ async function handleReturn(req: Request): Promise<Response> {
     // 1. Verificar idempotencia: solo procesar si aún está pendiente
     const { data: existingOrder } = await admin
       .from('orders')
-      .select('id, payment_status, total, phone, commune, address, name, customer_type, items')
+      .select('id, payment_status, total, phone, commune, address, name, notes, customer_type, items')
       .eq('transbank_token', tokenWs)
       .maybeSingle()
 
@@ -205,7 +194,7 @@ async function handleReturn(req: Request): Promise<Response> {
       })
       .eq('transbank_token', tokenWs!)
       .eq('payment_status', 'pendiente')
-      .select('id, total, phone, commune, address, name, customer_type, items')
+      .select('id, total, phone, commune, address, name, notes, customer_type, items')
       .maybeSingle()
 
     if (authorized && order) {
@@ -244,8 +233,8 @@ async function handleReturn(req: Request): Promise<Response> {
   }
 }
 
-// Los avisos a n8n corren en `after()`, con hasta 3 intentos (≈24s en el peor
-// caso). El default de Vercel no alcanza si n8n está lento.
+// Los avisos corren en `after()` (WhatsApp + correo, timeout 10s y un reintento
+// inmediato). El default de Vercel no alcanza si el proveedor está lento.
 export const maxDuration = 30
 
 // Transbank usa POST en producción, pero en integración puede redirigir con GET

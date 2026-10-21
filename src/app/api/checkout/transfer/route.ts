@@ -38,8 +38,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_ITEMS = 200
 const MIN_MAYORISTA = 60_000
 
-// Los avisos a n8n corren en `after()`, con hasta 3 intentos (≈24s en el peor
-// caso). El default de Vercel no alcanza si n8n está lento.
+// Los avisos corren en `after()` (WhatsApp + correo, timeout 10s y un reintento
+// inmediato). El default de Vercel no alcanza si el proveedor está lento.
 export const maxDuration = 30
 
 export async function POST(req: NextRequest) {

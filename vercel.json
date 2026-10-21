@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/generar-recetas", "schedule": "0 6 * * 1" }
+    { "path": "/api/cron/generar-recetas", "schedule": "0 6 * * 1" },
+    { "path": "/api/cron/reintentar-avisos", "schedule": "*/5 * * * *" }
   ]
 }

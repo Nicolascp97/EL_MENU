@@ -2,8 +2,8 @@
  * orderMessage.ts — Helpers compartidos para componer el mensaje del pedido.
  *
  * El mensaje pre-armado del botón "Confirmar pedido por WhatsApp" en la página
- * de confirmación y el payload que `notify.ts` envía a n8n leen desde acá, así
- * el formato queda sincronizado en ambos canales.
+ * de confirmación y los avisos automáticos de `notify.ts` (WhatsApp + correo)
+ * leen desde acá, así el formato queda sincronizado en todos los canales.
  */
 
 export type OrderForMessage = {
@@ -13,6 +13,7 @@ export type OrderForMessage = {
   name?:           string | null
   customer_type?:  'minorista' | 'mayorista' | null
   payment_method?: 'webpay' | 'transfer' | null
+  notes?:          string | null
   items:           { product_name: string; qty: number; unit: string; unit_price: number; unit_qty?: number | null }[]
 }
 
@@ -101,9 +102,8 @@ export function formatItems(items: OrderForMessage['items']): string {
 
 /**
  * Mensaje pre-armado que el cliente envía al dueño desde su propio WhatsApp.
- * Debe quedar idéntico al que produce el workflow de n8n para
- * `pedido_transferencia` y `pedido_webpay`, así el dueño ve el mismo formato
- * en ambos canales.
+ * Incluye la nota del cliente (instrucciones de entrega, factura, etc.) para
+ * que el dueño la vea sin tener que abrir el panel.
  */
 export function buildCustomerWhatsAppMessage(order: OrderForMessage): string {
   const pagoLine = order.payment_method === 'webpay'
@@ -124,6 +124,7 @@ export function buildCustomerWhatsAppMessage(order: OrderForMessage): string {
     `• _Dirección:_ ${order.address}`,
     `• _Pedido:_ #${shortId(order.id)}`,
     pagoLine,
+    ...(order.notes?.trim() ? [`• _Nota:_ ${order.notes.trim()}`] : []),
     catalogUrl(order.customer_type),
     'Gracias.',
   ].join('\n')

@@ -50,6 +50,13 @@ export async function generateAndSaveRecipes(): Promise<{ ok: boolean; generated
     })
     .join('\n')
 
+  // Las recetas de la semana pasada, para que la IA no las repita.
+  const { data: previous } = await sb
+    .from('recipes')
+    .select('title')
+    .eq('active', true)
+  const previousTitles = (previous ?? []).map(r => `- ${r.title}`).join('\n') || '(ninguna)'
+
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
   const message = await anthropic.messages.create({
@@ -85,7 +92,9 @@ Reglas:
 - Para cada ingrediente, busca el product_id en la lista de productos. Si no existe, omite product_id.
 - Usa ingredientes reales de la lista. Puedes agregar sal, aceite, especias básicas sin product_id.
 - Recetas variadas: ensaladas, sopas, jugos, salteados, cremas.
-- Porciones entre 2 y 6. Tiempo entre 10 y 60 minutos.`,
+- Porciones entre 2 y 6. Tiempo entre 10 y 60 minutos.
+- No repitas ni hagas variaciones mínimas de las recetas de la semana pasada:
+${previousTitles}`,
       },
     ],
   })
@@ -104,15 +113,6 @@ Reglas:
     return { ok: false, error: 'Failed to parse AI response' }
   }
 
-  const { error: deactivateError } = await sb
-    .from('recipes')
-    .update({ active: false })
-    .eq('active', true)
-
-  if (deactivateError) {
-    return { ok: false, error: 'Failed to deactivate old recipes' }
-  }
-
   const toInsert = recipes.map(r => ({
     title: r.title,
     description: r.description,
@@ -126,11 +126,28 @@ Reglas:
     generated_at: new Date().toISOString(),
   }))
 
-  const { error: insertError } = await sb.from('recipes').insert(toInsert)
+  // Primero se insertan las nuevas y recién después se apagan las anteriores:
+  // antes era al revés, y si el insert fallaba el home quedaba sin recetas.
+  const { data: inserted, error: insertError } = await sb
+    .from('recipes')
+    .insert(toInsert)
+    .select('id')
 
-  if (insertError) {
-    console.error('Error insertando recetas:', insertError.message)
+  if (insertError || !inserted) {
+    console.error('Error insertando recetas:', insertError?.message)
     return { ok: false, error: 'Error al guardar las recetas' }
+  }
+
+  const { error: deactivateError } = await sb
+    .from('recipes')
+    .update({ active: false })
+    .eq('active', true)
+    .not('id', 'in', `(${inserted.map(r => r.id).join(',')})`)
+
+  if (deactivateError) {
+    // Las nuevas ya están guardadas; lo peor es que convivan con las de la
+    // semana anterior hasta la próxima corrida.
+    console.error('Error desactivando recetas anteriores:', deactivateError.message)
   }
 
   return { ok: true, generated: toInsert.length }
