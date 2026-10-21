@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import CatalogClient from '@/components/catalog/CatalogClient'
 import Navbar from '@/components/catalog/Navbar'
 import CartDrawer from '@/components/catalog/CartDrawer'
+import Footer from '@/components/catalog/Footer'
 import type { Product, Category, UserRole } from '@/types/database'
 
 // Sin cache: cada visita golpea la DB y muestra los datos actuales.
@@ -54,10 +55,10 @@ export default async function CatalogoPage({ searchParams }: { searchParams: Sea
       : null
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 flex flex-col">
       <Navbar />
       <CartDrawer />
-      <main className="max-w-7xl mx-auto px-4 py-6">
+      <main className="flex-1 max-w-7xl mx-auto px-4 py-6 w-full">
         <CatalogClient
           mode="minorista"
           products={products}
@@ -67,6 +68,7 @@ export default async function CatalogoPage({ searchParams }: { searchParams: Sea
           initialCategory={initialCategory}
         />
       </main>
+      <Footer />
     </div>
   )
 }

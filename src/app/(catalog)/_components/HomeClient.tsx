@@ -10,6 +10,7 @@ import { useCart } from '@/hooks/useCart'
 import { useChatStore } from '@/hooks/useChatStore'
 import { resolvePresentation } from '@/lib/units'
 import RecipesSection from './RecipesSection'
+import Footer from '@/components/catalog/Footer'
 
 const ZonesMap = dynamic(() => import('@/components/ZonesMap'), { ssr: false })
 
@@ -1077,50 +1078,7 @@ export default function HomeClient({ featuredProducts, recipes }: { featuredProd
       </FadeUp>
 
       {/* FOOTER */}
-      <footer>
-        <div className="container">
-          <div className="foot-grid">
-            <div className="foot-brand">
-              <div className="logo" style={{ marginBottom: 8 }}>
-                <img src="/logo/elmenu-white.png" alt="El Menú" style={{ height: 64 }} />
-              </div>
-              <p>Hay cosas que no se apuran: la fruta madura en la rama, el campo despierta de mañana. Nosotros solo los traemos frescos hasta ti.</p>
-              <div className="socials">
-                <a href="https://www.instagram.com/el_menu._" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><IcoIg /></a>
-                <a href="https://www.facebook.com/share/17gVgD319J/" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><IcoFb /></a>
-                <a href="https://wa.me/56954952395" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp"><IcoWa /></a>
-              </div>
-            </div>
-            <div className="foot-col">
-              <h5>Tienda</h5>
-              <Link href="/catalogo?cat=verduras">Verduras</Link>
-              <Link href="/catalogo?cat=frutas">Frutas</Link>
-              <Link href="/catalogo?cat=hierbas">Hierbas</Link>
-              <Link href="/catalogo">Catálogo completo</Link>
-              <Link href="/mayorista">Mayorista</Link>
-            </div>
-            <div className="foot-col">
-              <h5>Ayuda</h5>
-              <a href="https://wa.me/56954952395?text=Hola!%20%C2%BFC%C3%B3mo%20funciona%20el%20pedido%3F" target="_blank" rel="noopener noreferrer">¿Cómo comprar?</a>
-              <a href="https://wa.me/56954952395?text=Hola!%20%C2%BFA%20qu%C3%A9%20comunas%20despachan%3F" target="_blank" rel="noopener noreferrer">Zonas de despacho</a>
-              <Link href="/mi-cuenta#pedidos">Seguir mi pedido</Link>
-              <a href="https://wa.me/56954952395?text=Hola!%20Tengo%20una%20pregunta" target="_blank" rel="noopener noreferrer">Preguntas frecuentes</a>
-              <a href="https://wa.me/56954952395?text=Hola!%20Necesito%20cambiar%20un%20producto" target="_blank" rel="noopener noreferrer">Garantía de frescura</a>
-            </div>
-            <div className="foot-col">
-              <h5>Contacto</h5>
-              <a href="https://maps.google.com/?q=Los+Olmos+3967+Macul" target="_blank" rel="noopener noreferrer">Los Olmos 3967, Macul</a>
-              <a href="https://wa.me/56954952395" target="_blank" rel="noopener noreferrer">+56 9 5495 2395</a>
-              <a href="mailto:verduleriaelmenu@gmail.com">verduleriaelmenu@gmail.com</a>
-              <span>Lun–Sáb · 08:30 a 21:00</span>
-              <span>Dom · 09:00 a 15:00</span>
-            </div>
-          </div>
-          <div className="foot-bottom">
-            <div>© 2026 El Menú SpA · Todos los derechos reservados</div>
-          </div>
-        </div>
-      </footer>
+      <Footer />
 
       {/* SIDE DRAWER · menú lateral con accesos directos */}
       <div
