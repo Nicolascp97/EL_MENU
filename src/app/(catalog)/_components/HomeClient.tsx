@@ -1141,8 +1141,8 @@ export default function HomeClient({ featuredProducts, recipes }: { featuredProd
           <a href="https://wa.me/56954952395" target="_blank" rel="noopener noreferrer">
             <IcoWa size={14} /> +56 9 5495 2395
           </a>
-          <a href="mailto:verduleriaelmenu@gmail.com">
-            ✉️ verduleriaelmenu@gmail.com
+          <a href="mailto:verdurerias.elmenu@gmail.com">
+            ✉️ verdurerias.elmenu@gmail.com
           </a>
         </div>
       </aside>

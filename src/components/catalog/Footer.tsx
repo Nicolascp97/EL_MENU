@@ -82,7 +82,7 @@ export default function Footer() {
             <ul className="space-y-2.5 text-sm">
               <li><a href="https://maps.google.com/?q=Los+Olmos+3967+Macul" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Los Olmos 3967, Macul</a></li>
               <li><a href="https://wa.me/56954952395" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">+56 9 5495 2395</a></li>
-              <li><a href="mailto:verduleriaelmenu@gmail.com" className="hover:text-white transition-colors">verduleriaelmenu@gmail.com</a></li>
+              <li><a href="mailto:verdurerias.elmenu@gmail.com" className="hover:text-white transition-colors">verdurerias.elmenu@gmail.com</a></li>
               <li className="text-white/50 text-xs pt-1">Lun–Sáb · 08:30 a 21:00</li>
               <li className="text-white/50 text-xs">Dom · 09:00 a 15:00</li>
             </ul>
