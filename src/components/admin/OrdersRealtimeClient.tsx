@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { Order, OrderStatus } from '@/types/database'
 import { formatPrice } from '@/lib/utils'
 import { resolvePresentation } from '@/lib/units'
+import type { OwnerEmailState } from '@/lib/resendWebhook'
 
 // ─── Tipos para solicitudes mayoristas ───────────────────────────────────────
 type MayoristaRequest = {
@@ -36,7 +37,11 @@ const STATUS_COLORS: Record<OrderStatus, string> = {
 const PIPELINE: OrderStatus[] = ['nuevo', 'preparando', 'listo', 'en_camino']
 const STATUS_FLOW: OrderStatus[] = ['nuevo', 'preparando', 'listo', 'en_camino', 'entregado']
 
-type Props = { initialOrders: Order[] }
+type Props = {
+  initialOrders: Order[]
+  /** Estado del correo de aviso al dueño por pedido (id → estado). */
+  emailStates?:  Record<string, OwnerEmailState>
+}
 
 function isToday(dateStr: string) {
   const d = new Date(dateStr)
@@ -46,7 +51,7 @@ function isToday(dateStr: string) {
     d.getFullYear() === now.getFullYear()
 }
 
-export default function OrdersRealtimeClient({ initialOrders }: Props) {
+export default function OrdersRealtimeClient({ initialOrders, emailStates = {} }: Props) {
   const [orders,    setOrders]    = useState<Order[]>(initialOrders)
   const [updating,  setUpdating]  = useState<string | null>(null)
   const [notifState, setNotifState] = useState<NotificationPermission>('default')
@@ -351,6 +356,7 @@ export default function OrdersRealtimeClient({ initialOrders }: Props) {
                         order={order}
                         updating={updating === order.id}
                         onUpdateStatus={updateStatus}
+                        emailState={emailStates[order.id]}
                       />
                     ))}
                   </div>
@@ -369,7 +375,7 @@ export default function OrdersRealtimeClient({ initialOrders }: Props) {
           </summary>
           <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', marginTop: 10 }}>
             {done.map(order => (
-              <OrderCard key={order.id} order={order} updating={false} onUpdateStatus={updateStatus} />
+              <OrderCard key={order.id} order={order} updating={false} onUpdateStatus={updateStatus} emailState={emailStates[order.id]} />
             ))}
           </div>
         </details>
@@ -424,9 +430,10 @@ function EmptyState() {
   )
 }
 
-function OrderCard({ order, updating, onUpdateStatus }: {
+function OrderCard({ order, updating, onUpdateStatus, emailState }: {
   order: Order
   updating: boolean
+  emailState?: OwnerEmailState
   onUpdateStatus: (id: string, status: OrderStatus) => void
 }) {
   const currentIdx = STATUS_FLOW.indexOf(order.status as OrderStatus)
@@ -550,6 +557,24 @@ function OrderCard({ order, updating, onUpdateStatus }: {
           </div>
         )}
       </div>
+
+      {/* Correo de aviso al dueño: discreto si todo va bien, destacado si no llegó */}
+      {emailState && (
+        <p
+          title={emailState.kind === 'problem' ? emailState.detail : undefined}
+          style={emailState.kind === 'problem' ? {
+            margin: '0 0 10px', padding: '6px 10px', borderRadius: 8,
+            background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C',
+            fontSize: 11, fontWeight: 600, lineHeight: 1.4,
+          } : {
+            margin: '0 0 8px', fontSize: 10.5, color: '#9DC4AA',
+          }}
+        >
+          {emailState.kind === 'delivered' && '✉️ Aviso por correo entregado'}
+          {emailState.kind === 'in_transit' && '✉️ Aviso por correo en camino'}
+          {emailState.kind === 'problem' && `⚠️ El aviso por correo no llegó: ${emailState.detail}`}
+        </p>
+      )}
 
       {/* CTA principal */}
       {nextStatus && (

@@ -22,6 +22,8 @@
  * Variables de entorno:
  *   OWNER_WHATSAPP_TO  → número(s) que reciben el WhatsApp, separados por coma
  *   OWNER_EMAIL_TO     → correo(s) que reciben el aviso, separados por coma
+ *   ALERT_WHATSAPP_TO  → número de quien administra el sistema: recibe la alerta
+ *                        cuando los correos al dueño no se entregan (cron)
  *   + las de whatsapp.ts (YCLOUD_*) y email.ts (RESEND_API_KEY, NOTIFY_EMAIL_FROM)
  *
  * REGLA: llamar a notify*() siempre dentro de `after()` de next/server, y la
@@ -346,6 +348,34 @@ export async function notifyComprobante(order: OrderRow): Promise<void> {
     })),
     ...emailDeliveries(comprobanteEmail(order)),
   ])
+}
+
+// ─── Alerta técnica: correos al dueño que no llegaron ────────────────────────
+
+/** Número de quien administra el sistema (Nico). NO es el del dueño. */
+export function alertPhones(): string[] {
+  return listEnv('ALERT_WHATSAPP_TO').map(toE164)
+}
+
+/**
+ * Avisa por WhatsApp (canal que no depende del correo roto) que correos al
+ * dueño no se entregaron. Siempre va por plantilla: son pocos y así no hay que
+ * rastrear la ventana de 24 h de otro número.
+ * Devuelve false si no hay a quién avisar (ALERT_WHATSAPP_TO sin configurar).
+ */
+export async function notifyCorreoNoEntregado(count: number, motivo: string): Promise<boolean> {
+  const phones = alertPhones()
+  if (phones.length === 0) {
+    console.error('[notify] ALERT_WHATSAPP_TO no está configurado: no se avisa que los correos al dueño no llegan.')
+    return false
+  }
+  const budget = MAX_BODY_CHARS - templateFixedLength('alerta_correo_no_entregado') - 10
+  const template: TemplatePayload = {
+    template: 'alerta_correo_no_entregado',
+    params:   [String(count), truncate(cleanParam(motivo), budget)],
+  }
+  await dispatch('alerta_correo', null, phones.map(p => ({ channel: 'whatsapp' as const, recipient: p, payload: template })))
+  return true
 }
 
 // ─── 3. Nueva solicitud de registro MAYORISTA ────────────────────────────────

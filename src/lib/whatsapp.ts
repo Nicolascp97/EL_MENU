@@ -13,6 +13,8 @@
  *   - alerta_stock_bajo         → 1 variable (lista de productos)
  *   - registro_mayorista_nuevo  → 3 variables (nombre, correo, teléfono)
  *   - comprobante_recibido      → 3 variables (nº de pedido, cliente, total)
+ *   - alerta_correo_no_entregado → 2 variables (cuántos correos, motivo) + botón URL;
+ *                                  va a ALERT_WHATSAPP_TO, no al dueño
  *
  * Ojo: Meta re-categoriza como MARKETING (más cara y con topes de entrega) las
  * plantillas que suenan genéricas ("hay una novedad..."). Por eso cada aviso
@@ -43,6 +45,8 @@ export const TEMPLATES = {
     'Alerta de inventario de tu tienda El Menú: tras el último pedido, estos productos quedaron con stock bajo: {{1}}.\n\nActualiza el stock desde el panel de administración para no quedar sin unidades.',
   comprobante_recibido:
     'Recibiste un comprobante de transferencia para el pedido #{{1}} de tu tienda El Menú.\n\nCliente: {{2}}\nMonto del pedido: ${{3}}\n\nRevisa el comprobante en el panel de administración, confirma el pago y prepara el despacho.',
+  alerta_correo_no_entregado:
+    'Aviso del sistema de pedidos de tu tienda El Menú: {{1}} correo(s) de aviso de pedidos no pudieron entregarse al correo del negocio. Motivo informado: {{2}}.\n\nRevisa el estado de los correos en el panel de administración.',
   registro_mayorista_nuevo:
     'Se registró una nueva cuenta mayorista en tu tienda El Menú.\n\nNombre: {{1}}\nCorreo: {{2}}\nTeléfono: {{3}}\n\nPuedes revisar y gestionar la cuenta desde el panel de administración.',
 } as const
