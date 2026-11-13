@@ -47,7 +47,7 @@ const CONFIG: Record<Mode, {
     rules: [
       { icon: <Truck size={14} />, text: 'Pedido mínimo $60.000' },
       { icon: <FileText size={14} />, text: 'Factura electrónica' },
-      { icon: <Clock size={14} />, text: 'Pide hoy, recibe mañana' },
+      { icon: <Clock size={14} />, text: 'Pide hoy, programa tu entrega' },
     ],
     accent: '#C4811A',
     accentSoft: '#FDF1DC',

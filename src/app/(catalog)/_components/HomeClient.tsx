@@ -456,7 +456,7 @@ const IcoX = ({ size = 18 }: { size?: number }) => <svg width={size} height={siz
 const HOW_STEPS = [
   { cls: 'q', emoji: '🛒', num: '01', title: 'Elige tu pedido', desc: 'Elige tus productos en la web o pídele ayuda a Menucito, nuestro asistente.' },
   { cls: 's', emoji: '💳', num: '02', title: 'Paga en segundos', desc: 'Webpay Plus de Transbank. Confirmación instantánea, sin esperas ni sorpresas.' },
-  { cls: 'l', emoji: '🚚', num: '03', title: 'Despachamos al día siguiente', desc: 'Pide hoy, recibes mañana. Puntual a las 21 comunas que cubrimos.' },
+  { cls: 'l', emoji: '🚚', num: '03', title: 'Despachamos a domicilio', desc: 'Pide hoy y programa tu entrega. Llegamos a las 21 comunas que cubrimos.' },
   { cls: 'c', emoji: '🌿', num: '04', title: 'Recibes fresco', desc: 'Garantía de frescura. Si algo no llega en punto, lo cambiamos o te devolvemos el dinero.' },
 ]
 
@@ -473,7 +473,7 @@ const MENU_ITEMS: { icon: React.ReactNode; label: string; href: string; isExtern
 
 const FAQS = [
   { q: '¿A qué comunas despachan?', a: 'Despachamos a comunas seleccionadas de la Región Metropolitana de Santiago. El despacho tiene un costo único de $2.990 y el pedido mínimo es $20.000. Revisa la sección de Zonas de despacho para ver si tu comuna está incluida.' },
-  { q: '¿Cuánto tarda mi pedido en llegar?', a: 'Pide hoy y recibes mañana. También puedes programar la fecha que más te acomode al hacer el checkout.' },
+  { q: '¿Cuánto tarda mi pedido en llegar?', a: 'Al hacer el checkout eliges la fecha de entrega que más te acomode. Los tiempos pueden variar según la demanda de cada semana.' },
   { q: '¿Cómo accedo a precios mayoristas?', a: 'El catálogo mayorista está abierto a cualquier negocio. Solo ve a <a href="/mayorista">el-menu.cl/mayorista</a> y agrega los productos que necesitas. El pedido mínimo es de $60.000.' },
   { q: '¿Qué pasa si un producto no llega fresco?', a: 'Tenemos garantía de frescura: si algo no cumple, lo cambiamos o devolvemos el dinero. Escríbenos por <a href="https://wa.me/56954952395">WhatsApp</a> con foto y lo resolvemos de inmediato.' },
   { q: '¿Qué medios de pago aceptan?', a: 'Aceptamos Webpay Plus de Transbank (débito, crédito y prepago). Es el único medio de pago disponible por ahora.' },
@@ -733,7 +733,7 @@ export default function HomeClient({ featuredProducts, recipes }: { featuredProd
             <div key={i} className="marquee-group" aria-hidden={i === 1 ? true : undefined}>
               <span><IcoLeaf /> Expertos en frutas y verduras frescas</span>
               <span><IcoSparkles /> Más de 600 productos seleccionados cada mañana</span>
-              <span><IcoTruck size={16} /> Pide hoy, recibe hoy o cuando quieras</span>
+              <span><IcoTruck size={16} /> Pide hoy y recibe cuando quieras</span>
               <span><IcoShield size={16} /> Garantía de frescura: si no te gusta, te devolvemos el dinero</span>
               <span><IcoBot size={16} /> Asistente IA que arma tu pedido por WhatsApp</span>
             </div>
@@ -770,7 +770,7 @@ export default function HomeClient({ featuredProducts, recipes }: { featuredProd
         <div className="container">
           <div className="trust-strip">
             {[
-              { icon: <IcoTruck />, title: 'Pide hoy, recibes mañana', desc: 'Despachamos a las 21 comunas que cubrimos. También puedes programar la fecha.' },
+              { icon: <IcoTruck />, title: 'Pide hoy, programa tu entrega', desc: 'Despachamos a las 21 comunas que cubrimos. Tú eliges la fecha que más te acomode.' },
               { icon: <IcoLeaf />, title: 'Cosechado <48h', desc: 'Seleccionamos el mejor producto de temporada cada madrugada. Si no es fresco, no lo vendemos.' },
               { icon: <IcoShield />, title: 'Garantía de frescura', desc: 'Si algún producto no cumple, lo cambiamos o devolvemos la plata.' },
               { icon: <IcoCard />, title: 'Pago seguro', desc: 'Webpay Plus de Transbank. Débito, crédito y prepago.' },
