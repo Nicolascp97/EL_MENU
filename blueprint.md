@@ -170,6 +170,19 @@ elmenu-app/
 
 ---
 
+## Cobro de la mensualidad de El Menú a Nexo (aviso del panel admin)
+
+No tiene que ver con los pagos de los pedidos (eso es Transbank). Es lo que Celso le paga a Nexo por el sistema.
+
+- **Mensualidad: $40.000 IVA incluido desde el 1-nov-2026** (antes $20.000). El `amount_clp` de la tabla local `subscription` (migración 0016) todavía dice $20.500: es el camino viejo y no se usa si hay cobrador.
+- **Fuente del estado:** con `NEXO_COBROS_URL` + `NEXO_COBROS_API_KEY` definidas, `src/lib/subscription.ts` lee `GET /api/estado` del **cobrador central de Nexo** (proyecto `PROYECTOS/nexo-cobros`, Cloudflare Worker). Él lleva las cuotas, genera el link de pago de Mercado Pago con el total exacto, confirma el pago solo por webhook y manda los recordatorios por correo desde Nexo. Esta app solo *muestra* el aviso.
+- **Fail-open:** si el cobrador no responde (3 s), no hay aviso; el panel funciona igual. Con el cobrador configurado **no** se cae a la tabla local (podría mostrar rojo a quien ya pagó).
+- **Marcha atrás:** quitar las dos variables y vuelve la tabla local + `NEXT_PUBLIC_MP_PAYMENT_LINK` + `/api/suscripcion/confirmar`, que siguen en el repo.
+- Piezas: `src/lib/subscription-cobrador.ts` (mapeo puro, con prueba en `tests/`), `getMonthSales()` (pedidos del mes junto al cobro; cuenta pedidos **no cancelados**, incluye transferencias porque solo Webpay pasa a `payment_status='pagado'`), `SubscriptionNotice.tsx` (estados `active/grace/overdue/review`).
+- Estas dos variables están en la lista de "no cargar en Vercel sin autorización".
+
+---
+
 ## Lo que NO es (importante para no asumir)
 
 - ❌ **No es multi-tenant.** Es una sola verdulería. No hay separación por organización.

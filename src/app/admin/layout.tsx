@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getSubscription, type SubscriptionInfo } from '@/lib/subscription'
+import { getSubscription, getMonthSales, type SubscriptionInfo, type MonthSales } from '@/lib/subscription'
 import AdminSidebar from './_components/AdminSidebar'
 import SubscriptionNotice from './_components/SubscriptionNotice'
 
@@ -26,7 +26,17 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   } catch (err) {
     console.error('[subscription] no se pudo leer, se omite el aviso:', err)
   }
-  const payLink = process.env.NEXT_PUBLIC_MP_PAYMENT_LINK ?? ''
+  // Valor del mes junto al cobro. También fail-open: es un adorno, nunca debe frenar el panel.
+  let sales: MonthSales | null = null
+  if (subscription) {
+    try {
+      sales = await getMonthSales()
+    } catch (err) {
+      console.error('[subscription] no se pudo calcular el valor del mes:', err)
+    }
+  }
+  // El link personal del cobrador central manda; el fijo del .env queda como respaldo.
+  const payLink = subscription?.payLink ?? process.env.NEXT_PUBLIC_MP_PAYMENT_LINK ?? ''
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#F3F7F4' }}>
@@ -41,6 +51,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             payLink={payLink}
             monthsOwed={subscription.monthsOwed}
             amountOwed={subscription.amountOwed}
+            autoPay={subscription.autoPay ?? false}
+            sales={sales}
           />
         )}
         {children}

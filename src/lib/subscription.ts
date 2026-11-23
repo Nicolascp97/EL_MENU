@@ -7,11 +7,20 @@
  *
  * Toda lectura/escritura usa el admin client (service role), que bypassa RLS.
  * El cálculo de días se hace en zona horaria de Chile (America/Santiago), no UTC.
+ *
+ * FUENTE DEL ESTADO (desde oct-2026):
+ *   - Con NEXO_COBROS_URL + NEXO_COBROS_API_KEY definidas, el estado lo entrega el cobrador
+ *     central de Nexo (nexo-cobros): confirma los pagos solos y trae el link de pago personal.
+ *     Si el cobrador no responde se omite el aviso (fail-open): jamás se cae al estado local,
+ *     porque podría estar desfasado y mostrar rojo a quien ya pagó.
+ *   - Sin esas variables sigue funcionando la tabla local `subscription` de siempre
+ *     (marcha atrás inmediata: basta quitar las dos variables).
  */
 
 import { createAdminClient } from './supabase/admin'
+import { mapEstadoCobrador, type EstadoCobrador } from './subscription-cobrador'
 
-export type SubscriptionState = 'active' | 'grace' | 'overdue'
+export type SubscriptionState = 'active' | 'grace' | 'overdue' | 'review'
 
 export interface SubscriptionInfo {
   nextDueDate:  string          // 'YYYY-MM-DD' — vencimiento del período impago más antiguo
@@ -20,15 +29,22 @@ export interface SubscriptionInfo {
   daysUntilDue: number          // >0 faltan días · 0 vence hoy · <0 vencido
   monthsOwed:   number          // meses acumulados sin pagar (0 si está al día)
   amountOwed:   number          // monthsOwed * amountClp (deuda total acumulada)
+  payLink?:     string          // link de pago PERSONAL del cobrador central (si no, el fijo del .env)
+  autoPay?:     boolean         // ya activó el pago automático
 }
 
-// 'YYYY-MM-DD' del día de hoy en Chile.
-function todayInSantiago(): string {
+// 'YYYY-MM-DD' de un instante, en Chile.
+function dayInSantiago(d: Date): string {
   // en-CA formatea como YYYY-MM-DD.
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Santiago',
     year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date())
+  }).format(d)
+}
+
+// 'YYYY-MM-DD' del día de hoy en Chile.
+function todayInSantiago(): string {
+  return dayInSantiago(new Date())
 }
 
 // Días de calendario entre dos fechas 'YYYY-MM-DD' (toISO - fromISO).
@@ -67,8 +83,65 @@ export function computeMonthsOwed(nextDueDate: string): number {
   return Math.max(0, diff)
 }
 
+const COBRADOR_TIMEOUT_MS = 3000
+
+function cobradorConfigurado(): boolean {
+  return Boolean(process.env.NEXO_COBROS_URL && process.env.NEXO_COBROS_API_KEY)
+}
+
+/** Estado desde el cobrador central de Nexo. null = no mostrar aviso (nunca rompe el panel). */
+async function getFromCobrador(): Promise<SubscriptionInfo | null> {
+  const base = (process.env.NEXO_COBROS_URL ?? '').replace(/\/$/, '')
+  try {
+    const res = await fetch(`${base}/api/estado`, {
+      headers: { Authorization: `Bearer ${process.env.NEXO_COBROS_API_KEY}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(COBRADOR_TIMEOUT_MS),
+    })
+    if (!res.ok) {
+      console.error(`[subscription] el cobrador respondió ${res.status}; se omite el aviso`)
+      return null
+    }
+    return mapEstadoCobrador((await res.json()) as EstadoCobrador, todayInSantiago())
+  } catch (err) {
+    console.error('[subscription] no se pudo consultar al cobrador; se omite el aviso:', err)
+    return null
+  }
+}
+
 /** Lee la suscripción. Devuelve null si no existe o hay error (el layout hace fail-open). */
 export async function getSubscription(): Promise<SubscriptionInfo | null> {
+  return cobradorConfigurado() ? getFromCobrador() : getFromLocal()
+}
+
+export interface MonthSales {
+  orders: number   // pedidos del mes en curso que no fueron cancelados
+  total:  number   // suma de sus totales, CLP
+}
+
+/**
+ * Valor que el sistema le entregó al cliente este mes, para ponerlo junto al cobro.
+ * Cuenta pedidos NO cancelados del mes en hora de Chile: mismo criterio de los $7,1 M del
+ * caso ancla. OJO: incluye transferencias aunque `payment_status` siga en 'pendiente'
+ * (solo Webpay lo pasa a 'pagado'), por eso el texto dice "llegaron pedidos", no "ventas cobradas".
+ */
+export async function getMonthSales(): Promise<MonthSales | null> {
+  const ym = todayInSantiago().slice(0, 7)
+  const [y, m] = ym.split('-').map(Number)
+  // Margen de un día por la zona horaria; el filtro fino se hace abajo, en hora de Chile.
+  const desde = new Date(Date.UTC(y, m - 1, 1) - 86_400_000).toISOString()
+  const { data, error } = await createAdminClient()
+    .from('orders')
+    .select('created_at, total')
+    .neq('status', 'cancelado')
+    .gte('created_at', desde)
+  if (error || !data) return null
+  const delMes = data.filter(o => dayInSantiago(new Date(o.created_at)).startsWith(ym))
+  return { orders: delMes.length, total: delMes.reduce((s, o) => s + (o.total ?? 0), 0) }
+}
+
+/** Estado desde la tabla local `subscription` (camino anterior, sin cobrador central). */
+async function getFromLocal(): Promise<SubscriptionInfo | null> {
   const sb = createAdminClient()
   const { data, error } = await sb
     .from('subscription')

@@ -9,12 +9,17 @@
  *   grace (+1..+5)    → banner naranjo fijo, NO cerrable
  *   overdue (≥+6)     → banner ROJO permanente (no cerrable) + modal que reaparece
  *                        cada 5 min aunque le den "Pagar después"
+ *   review            → banner azul: avisó una transferencia y Nexo la está validando
+ *                        (no es atraso, no insiste)
+ *
+ * El botón lleva al link de pago PERSONAL del cobrador central, que cobra el total exacto
+ * (aunque deba varios meses) y se confirma solo. `autoPay` y `sales` vienen del layout.
  *
  * NO afecta al menú público ni al comensal: vive dentro de /admin.
  */
 import { useState, useEffect, useRef } from 'react'
-import { CreditCard, AlertTriangle, Clock, X } from 'lucide-react'
-import type { SubscriptionState } from '@/lib/subscription'
+import { CreditCard, AlertTriangle, Clock, X, Hourglass } from 'lucide-react'
+import type { SubscriptionState, MonthSales } from '@/lib/subscription'
 
 const clp = (n: number) => '$' + n.toLocaleString('es-CL')
 
@@ -35,6 +40,8 @@ export default function SubscriptionNotice({
   payLink,
   monthsOwed,
   amountOwed,
+  autoPay = false,
+  sales = null,
 }: {
   state: SubscriptionState
   daysUntilDue: number
@@ -43,6 +50,8 @@ export default function SubscriptionNotice({
   payLink: string
   monthsOwed: number
   amountOwed: number
+  autoPay?: boolean
+  sales?: MonthSales | null
 }) {
   // Hooks SIEMPRE al tope (antes de cualquier return), para no romper las reglas de hooks.
   const [bannerDismissed, setBannerDismissed] = useState(false) // solo banners suaves cerrables
@@ -54,6 +63,16 @@ export default function SubscriptionNotice({
 
   const overdueDays = Math.abs(daysUntilDue)
   const multiMonth = monthsOwed >= 2
+  // Lo que se paga HOY: toda la deuda junta si debe algo, o un mes si está al día.
+  const toPay = monthsOwed >= 1 ? amountOwed : amount
+
+  // Valor del mes junto al cobro: pone los pesos del plan en contexto de lo que el sistema hace.
+  const valueLine = sales && sales.orders > 0 ? (
+    <span style={{ display: 'block', marginTop: 3, fontSize: 12.5, opacity: .85 }}>
+      Este mes llegaron <strong>{sales.orders} pedido{sales.orders !== 1 ? 's' : ''}</strong> por{' '}
+      <strong>{clp(sales.total)}</strong> a través de tu sistema.
+    </span>
+  ) : null
 
   // "Pagar después": esconde el modal y lo reprograma en 5 min (insiste hasta que pague).
   function snoozeModal() {
@@ -81,6 +100,7 @@ export default function SubscriptionNotice({
           <span style={{ flexShrink: 0, display: 'flex' }}><AlertTriangle size={18} /></span>
           <span style={{ flex: 1, fontSize: 13.5, lineHeight: 1.45 }}>
             💳 Tu plan está <strong>{debtLabel}</strong>. Regulariza tu pago para no perder el servicio.
+            {valueLine}
           </span>
           <a
             href={payLink}
@@ -92,7 +112,7 @@ export default function SubscriptionNotice({
               textDecoration: 'none', whiteSpace: 'nowrap',
             }}
           >
-            Pagar ahora
+            Pagar {clp(toPay)}
           </a>
         </div>
 
@@ -127,7 +147,7 @@ export default function SubscriptionNotice({
                 {multiMonth ? (
                   <>Tienes <strong>{monthsOwed} meses pendientes</strong> de pago
                   (<strong>{clp(amountOwed)}</strong> en total). Regulariza tu suscripción para
-                  no perder el servicio.</>
+                  no perder el servicio. Los pagas todos juntos, en un solo paso.</>
                 ) : (
                   <>Han pasado <strong>{overdueDays} días</strong> desde el vencimiento. Para evitar
                   la suspensión del servicio, regulariza tu pago de <strong>{clp(amount)}</strong> ahora.</>
@@ -143,11 +163,16 @@ export default function SubscriptionNotice({
                   color: '#fff', fontWeight: 700, fontSize: 15, textDecoration: 'none',
                 }}
               >
-                <CreditCard size={18} /> Pagar {clp(amount)}{multiMonth ? ' / mes' : ''}
+                <CreditCard size={18} /> Pagar {clp(toPay)}
               </a>
               {multiMonth && (
                 <p style={{ color: '#9CA3AF', fontSize: 11.5, lineHeight: 1.5, margin: '10px 0 0' }}>
-                  El pago es de {clp(amount)} por mes. Repite el pago por cada mes pendiente.
+                  Son {monthsOwed} meses de {clp(amount)}. Un solo pago los cubre todos.
+                </p>
+              )}
+              {!autoPay && (
+                <p style={{ color: '#9CA3AF', fontSize: 11.5, lineHeight: 1.5, margin: '10px 0 0' }}>
+                  En esa misma página puedes activar el pago automático y olvidarte de esto.
                 </p>
               )}
               <button
@@ -171,15 +196,20 @@ export default function SubscriptionNotice({
   let text: React.ReactNode
   let closable = true
 
-  if (state === 'grace') {
+  if (state === 'review') {
+    // Azul: avisó una transferencia y Nexo la está validando. No es atraso: no se insiste.
+    bg = '#EFF6FF'; border = '#BFDBFE'; fg = '#1E40AF'
+    icon = <Hourglass size={18} />
+    text = <>Estamos <strong>validando tu transferencia</strong>. Apenas la confirmemos, este aviso desaparece.</>
+  } else if (state === 'grace') {
     // Naranjo (aún no rojo): venció pero está dentro de los 5 días de gracia.
     bg = '#FFF7ED'; border = '#FDBA74'; fg = '#9A3412'; closable = false
     icon = <AlertTriangle size={18} />
-    text = <>Tu plan está <strong>vencido hace {overdueDays} día{overdueDays !== 1 ? 's' : ''}</strong>. Regulariza los {clp(amount)} antes de que se suspenda el servicio.</>
+    text = <>Tu plan está <strong>vencido hace {overdueDays} día{overdueDays !== 1 ? 's' : ''}</strong>. Regulariza los {clp(toPay)} antes de que se suspenda el servicio.</>
   } else if (daysUntilDue === 0) {
     bg = '#FFF7ED'; border = '#FDBA74'; fg = '#9A3412'; closable = false
     icon = <Clock size={18} />
-    text = <>Tu plan <strong>vence hoy</strong>. Paga {clp(amount)} para mantener El Menú activo.</>
+    text = <>Tu plan <strong>vence hoy</strong>. Paga {clp(toPay)} para mantener El Menú activo.</>
   } else if (daysUntilDue <= 5) {
     bg = '#FFFBEB'; border = '#FCD34D'; fg = '#92400E'
     text = <>Tu plan vence en <strong>{daysUntilDue} día{daysUntilDue !== 1 ? 's' : ''}</strong>. Paga los {clp(amount)} y sigue sin interrupciones.</>
@@ -198,7 +228,11 @@ export default function SubscriptionNotice({
       }}
     >
       <span style={{ flexShrink: 0, display: 'flex' }}>{icon}</span>
-      <span style={{ flex: 1, fontSize: 13.5, lineHeight: 1.45 }}>💳 {text}</span>
+      <span style={{ flex: 1, fontSize: 13.5, lineHeight: 1.45 }}>
+        💳 {text}
+        {state !== 'review' && !autoPay && daysUntilDue > 0 && ' Con el pago automático no tendrás que acordarte.'}
+        {valueLine}
+      </span>
       <a
         href={payLink}
         target="_blank"
@@ -209,7 +243,7 @@ export default function SubscriptionNotice({
           textDecoration: 'none', whiteSpace: 'nowrap',
         }}
       >
-        {state === 'grace' || daysUntilDue === 0 ? 'Pagar ahora' : 'Pagar'}
+        {state === 'review' ? 'Ver mi plan' : state === 'grace' || daysUntilDue === 0 ? 'Pagar ahora' : 'Pagar'}
       </a>
       {closable && (
         <button
