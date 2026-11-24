@@ -28,6 +28,15 @@ const ESTADOS = {
   en_revision: 'review',
 } as const
 
+/** El aviso de un vencimiento próximo aparece desde el día 25 del mes anterior a ese vencimiento. */
+const DIA_INICIO_AVISO = 25
+
+function inicioAviso(vencimiento: string): string {
+  const [y, m] = vencimiento.split('-').map(Number)
+  const ant = m === 1 ? { y: y - 1, m: 12 } : { y, m: m - 1 }
+  return `${ant.y}-${String(ant.m).padStart(2, '0')}-${DIA_INICIO_AVISO}`
+}
+
 function sumarDias(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)
@@ -45,8 +54,11 @@ export function mapEstadoCobrador(api: EstadoCobrador | null | undefined, hoy: s
   if (api.diasHastaVencimiento === null && state !== 'review') return null
 
   const daysUntilDue = api.diasHastaVencimiento ?? 0
+  const nextDueDate = sumarDias(hoy, daysUntilDue) // vencimiento de la cuota impaga más antigua
+  // Al día: no se muestra nada hasta el día 25 del mes anterior al vencimiento.
+  if (state === 'active' && hoy < inicioAviso(nextDueDate)) return null
   return {
-    nextDueDate:  sumarDias(hoy, daysUntilDue), // vencimiento de la cuota impaga más antigua
+    nextDueDate,
     amountClp:    api.montoMes > 0 ? api.montoMes : api.montoProximo,
     state,
     daysUntilDue,

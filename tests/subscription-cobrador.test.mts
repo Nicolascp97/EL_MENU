@@ -15,12 +15,12 @@ const base: EstadoCobrador = {
 }
 
 test('al día: estado active, vencimiento calculado desde hoy y link personal', () => {
-  const r = mapEstadoCobrador(base, '2026-10-20')
+  const r = mapEstadoCobrador({ ...base, diasHastaVencimiento: 6 }, '2026-10-26')
   assert.deepEqual(r, {
     nextDueDate: '2026-11-01',
     amountClp: 40000,
     state: 'active',
-    daysUntilDue: 12,
+    daysUntilDue: 6,
     monthsOwed: 0,
     amountOwed: 0,
     payLink: 'https://cobros.sistemasnexo.cl/p/el-menu.abc',
@@ -58,5 +58,13 @@ test('respuestas inválidas se descartan en vez de romper el panel', () => {
 })
 
 test('el pago automático activo se propaga', () => {
-  assert.equal(mapEstadoCobrador({ ...base, pagoAutomatico: true }, '2026-10-20')?.autoPay, true)
+  assert.equal(mapEstadoCobrador({ ...base, diasHastaVencimiento: 6, pagoAutomatico: true }, '2026-10-26')?.autoPay, true)
+})
+
+test('al día: nada se muestra antes del día 25, aparece desde el 25 (también entre años)', () => {
+  assert.notEqual(mapEstadoCobrador({ ...base, diasHastaVencimiento: 7 }, '2026-10-25'), null) // vence 1-nov: el 25-oct ya cuenta
+  assert.equal(mapEstadoCobrador({ ...base, diasHastaVencimiento: 8 }, '2026-10-24'), null)
+  assert.notEqual(mapEstadoCobrador({ ...base, diasHastaVencimiento: 7 }, '2026-12-25'), null) // vence 1-ene-2027
+  assert.equal(mapEstadoCobrador({ ...base, diasHastaVencimiento: 8 }, '2026-12-24'), null)
+  assert.notEqual(mapEstadoCobrador({ ...base, estado: 'gracia', diasHastaVencimiento: -2 }, '2026-12-03'), null) // la gracia no se filtra
 })

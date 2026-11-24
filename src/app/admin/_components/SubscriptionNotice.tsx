@@ -26,17 +26,10 @@ const clp = (n: number) => '$' + n.toLocaleString('es-CL')
 // Cada cuánto vuelve a aparecer el modal tras "Pagar después".
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000 // 5 minutos
 
-function dueLabel(nextDueDate: string): string {
-  return new Intl.DateTimeFormat('es-CL', {
-    day: 'numeric', month: 'long', timeZone: 'UTC',
-  }).format(new Date(`${nextDueDate}T00:00:00Z`))
-}
-
 export default function SubscriptionNotice({
   state,
   daysUntilDue,
   amount,
-  nextDueDate,
   payLink,
   monthsOwed,
   amountOwed,
@@ -210,11 +203,10 @@ export default function SubscriptionNotice({
     bg = '#FFF7ED'; border = '#FDBA74'; fg = '#9A3412'; closable = false
     icon = <Clock size={18} />
     text = <>Tu plan <strong>vence hoy</strong>. Paga {clp(toPay)} para mantener El Menú activo.</>
-  } else if (daysUntilDue <= 5) {
-    bg = '#FFFBEB'; border = '#FCD34D'; fg = '#92400E'
-    text = <>Tu plan vence en <strong>{daysUntilDue} día{daysUntilDue !== 1 ? 's' : ''}</strong>. Paga los {clp(amount)} y sigue sin interrupciones.</>
   } else {
-    text = <>Tu plan de El Menú ({clp(amount)}) vence el <strong>{dueLabel(nextDueDate)}</strong>. Puedes pagar cuando quieras.</>
+    // Ámbar: desde el día 25 del mes anterior al vencimiento (el mapper ya filtra antes de esa fecha).
+    bg = '#FFFBEB'; border = '#FCD34D'; fg = '#92400E'
+    text = <>Tu plan vence {daysUntilDue === 1 ? <strong>mañana</strong> : <>en <strong>{daysUntilDue} días</strong></>}. Paga los {clp(amount)} y sigue sin interrupciones.</>
   }
 
   if (closable && bannerDismissed) return null
