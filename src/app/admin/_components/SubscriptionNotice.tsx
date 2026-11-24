@@ -29,10 +29,8 @@ const REMINDER_INTERVAL_MS = 5 * 60 * 1000 // 5 minutos
 export default function SubscriptionNotice({
   state,
   daysUntilDue,
-  amount,
   payLink,
   monthsOwed,
-  amountOwed,
   autoPay = false,
   sales = null,
 }: {
@@ -56,8 +54,7 @@ export default function SubscriptionNotice({
 
   const overdueDays = Math.abs(daysUntilDue)
   const multiMonth = monthsOwed >= 2
-  // Lo que se paga HOY: toda la deuda junta si debe algo, o un mes si está al día.
-  const toPay = monthsOwed >= 1 ? amountOwed : amount
+  // El monto NO se muestra en avisos ni modal: se ve recién en el checkout (decisión de Nico, 23-nov).
 
   // Valor del mes junto al cobro: pone los pesos del plan en contexto de lo que el sistema hace.
   const valueLine = sales && sales.orders > 0 ? (
@@ -75,7 +72,7 @@ export default function SubscriptionNotice({
   }
 
   const debtLabel = multiMonth
-    ? `${monthsOwed} meses pendientes (${clp(amountOwed)})`
+    ? `${monthsOwed} meses pendientes`
     : `vencido hace ${overdueDays} día${overdueDays !== 1 ? 's' : ''}`
 
   // ─── OVERDUE (≥+6): banner rojo PERMANENTE + modal cada 5 min ─────────────
@@ -105,7 +102,7 @@ export default function SubscriptionNotice({
               textDecoration: 'none', whiteSpace: 'nowrap',
             }}
           >
-            Pagar {clp(toPay)}
+            Pagar ahora
           </a>
         </div>
 
@@ -138,12 +135,12 @@ export default function SubscriptionNotice({
               </h2>
               <p style={{ color: '#4B5563', fontSize: 14, lineHeight: 1.6, margin: '0 0 20px' }}>
                 {multiMonth ? (
-                  <>Tienes <strong>{monthsOwed} meses pendientes</strong> de pago
-                  (<strong>{clp(amountOwed)}</strong> en total). Regulariza tu suscripción para
-                  no perder el servicio. Los pagas todos juntos, en un solo paso.</>
+                  <>Tienes <strong>{monthsOwed} meses pendientes</strong> de pago.
+                  Regulariza tu suscripción para no perder el servicio. Los pagas todos juntos,
+                  en un solo paso.</>
                 ) : (
                   <>Han pasado <strong>{overdueDays} días</strong> desde el vencimiento. Para evitar
-                  la suspensión del servicio, regulariza tu pago de <strong>{clp(amount)}</strong> ahora.</>
+                  la suspensión del servicio, regulariza tu pago ahora.</>
                 )}
               </p>
               <a
@@ -156,11 +153,11 @@ export default function SubscriptionNotice({
                   color: '#fff', fontWeight: 700, fontSize: 15, textDecoration: 'none',
                 }}
               >
-                <CreditCard size={18} /> Pagar {clp(toPay)}
+                <CreditCard size={18} /> Pagar ahora
               </a>
               {multiMonth && (
                 <p style={{ color: '#9CA3AF', fontSize: 11.5, lineHeight: 1.5, margin: '10px 0 0' }}>
-                  Son {monthsOwed} meses de {clp(amount)}. Un solo pago los cubre todos.
+                  Son {monthsOwed} meses. Un solo pago los cubre todos.
                 </p>
               )}
               {!autoPay && (
@@ -198,15 +195,15 @@ export default function SubscriptionNotice({
     // Naranjo (aún no rojo): venció pero está dentro de los 5 días de gracia.
     bg = '#FFF7ED'; border = '#FDBA74'; fg = '#9A3412'; closable = false
     icon = <AlertTriangle size={18} />
-    text = <>Tu plan está <strong>vencido hace {overdueDays} día{overdueDays !== 1 ? 's' : ''}</strong>. Regulariza los {clp(toPay)} antes de que se suspenda el servicio.</>
+    text = <>Tu plan está <strong>vencido hace {overdueDays} día{overdueDays !== 1 ? 's' : ''}</strong>. Regulariza tu pago antes de que se suspenda el servicio.</>
   } else if (daysUntilDue === 0) {
     bg = '#FFF7ED'; border = '#FDBA74'; fg = '#9A3412'; closable = false
     icon = <Clock size={18} />
-    text = <>Tu plan <strong>vence hoy</strong>. Paga {clp(toPay)} para mantener El Menú activo.</>
+    text = <>Tu plan <strong>vence hoy</strong>. Paga para mantener El Menú activo.</>
   } else {
     // Ámbar: desde el día 25 del mes anterior al vencimiento (el mapper ya filtra antes de esa fecha).
     bg = '#FFFBEB'; border = '#FCD34D'; fg = '#92400E'
-    text = <>Tu plan vence {daysUntilDue === 1 ? <strong>mañana</strong> : <>en <strong>{daysUntilDue} días</strong></>}. Paga los {clp(amount)} y sigue sin interrupciones.</>
+    text = <>Tu plan vence {daysUntilDue === 1 ? <strong>mañana</strong> : <>en <strong>{daysUntilDue} días</strong></>}. Págalo y sigue sin interrupciones.</>
   }
 
   if (closable && bannerDismissed) return null
