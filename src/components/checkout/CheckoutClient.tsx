@@ -8,6 +8,7 @@ import { formatPrice } from '@/lib/utils'
 import { normalizeChilePhone } from '@/lib/phone'
 import { normalizeEmail } from '@/lib/emailAddress'
 import { BANK_DATA } from '@/lib/bankData'
+import { createClient } from '@/lib/supabase/client'
 import OrderSummary from './OrderSummary'
 import type { Zone, UserRole } from '@/types/database'
 
@@ -40,10 +41,39 @@ export default function CheckoutClient({
 }: Props) {
   const router    = useRouter()
   const items     = useCart(s => s.items)
-  const total     = useCart(s => s.total)
+  const cartMode  = useCart(s => s.cartMode)
+  const refreshProducts = useCart(s => s.refreshProducts)
 
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
+
+  // Precio mayorista: MISMA regla que /api/checkout y /api/checkout/transfer
+  // (is_mayorista del carrito, o rol mayorista/admin). Resumen, botón "Pagar"
+  // y monto cobrado salen de aquí, así nunca muestran valores distintos.
+  const wholesale =
+    isMayorista || cartMode === 'mayorista' || userRole === 'mayorista' || userRole === 'admin'
+
+  const subtotal = items.reduce((sum, { product, qty }) => {
+    const price = wholesale && product.price_wholesale != null ? product.price_wholesale : product.price
+    return sum + price * qty
+  }, 0)
+
+  // El carrito guarda una copia del producto en localStorage. Al entrar al
+  // checkout la reemplazamos por la versión actual de la base, para que el
+  // monto mostrado sea el mismo que calcula el servidor al cobrar.
+  const productIdsKey = items.map(i => i.product.id).sort().join(',')
+  useEffect(() => {
+    if (!productIdsKey) return
+    let active = true
+    createClient()
+      .from('products')
+      .select('id, name, price, price_wholesale, unit, unit_wholesale, unit_qty, unit_qty_wholesale, stock, active, wholesale_only, images')
+      .in('id', productIdsKey.split(','))
+      .then(({ data }) => {
+        if (active && data?.length) refreshProducts(data)
+      })
+    return () => { active = false }
+  }, [productIdsKey, refreshProducts])
 
   const allCommunes = useMemo(() => {
     const set = new Set<string>()
@@ -80,7 +110,7 @@ export default function CheckoutClient({
   )
 
   const grandTotal = mounted
-    ? total() + (deliveryMethod === 'domicilio' ? (selectedZone?.delivery_price ?? 0) : 0)
+    ? subtotal + (deliveryMethod === 'domicilio' ? (selectedZone?.delivery_price ?? 0) : 0)
     : 0
 
   if (mounted && items.length === 0) {
@@ -132,7 +162,7 @@ export default function CheckoutClient({
             email:       emailNorm,
             name:        name.trim(),
             notes:       notes.trim() || undefined,
-            is_mayorista: isMayorista,
+            is_mayorista: wholesale,
           }),
         })
         const data = await res.json()
@@ -155,7 +185,7 @@ export default function CheckoutClient({
           email:       emailNorm,
           name:        name.trim(),
           notes:       notes.trim() || undefined,
-          is_mayorista: isMayorista,
+          is_mayorista: wholesale,
         }),
       })
       const data = await res.json()
@@ -456,7 +486,7 @@ export default function CheckoutClient({
         </div>
       </form>
 
-      <OrderSummary zone={selectedZone} userRole={userRole} />
+      <OrderSummary zone={selectedZone} wholesale={wholesale} />
     </div>
   )
 }

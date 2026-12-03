@@ -4,19 +4,24 @@ import { Minus, Plus, Trash2 } from 'lucide-react'
 import { useCart } from '@/hooks/useCart'
 import { formatPrice } from '@/lib/utils'
 import { resolvePresentation } from '@/lib/units'
-import type { Zone, UserRole } from '@/types/database'
+import type { Zone } from '@/types/database'
+
+// Debe coincidir con MIN_MAYORISTA de /api/checkout y /api/checkout/transfer.
+const MIN_MAYORISTA = 60_000
 
 type Props = {
   zone: Zone | null
-  userRole: UserRole
+  /** Precios mayoristas. Lo decide CheckoutClient con la MISMA regla que el
+   *  servidor (modo del carrito o rol mayorista/admin). Antes se deducía solo
+   *  del rol del perfil: un cliente sin cuenta que compraba desde /mayorista
+   *  veía aquí precios detalle aunque se le cobraba el mayorista. */
+  wholesale: boolean
 }
 
-export default function OrderSummary({ zone, userRole }: Props) {
+export default function OrderSummary({ zone, wholesale: isWholesale }: Props) {
   const items = useCart(s => s.items)
   const updateQty = useCart(s => s.updateQty)
   const removeItem = useCart(s => s.removeItem)
-
-  const isWholesale = userRole === 'mayorista' || userRole === 'admin'
 
   const subtotal = items.reduce((sum, { product, qty }) => {
     const price = isWholesale && product.price_wholesale != null ? product.price_wholesale : product.price
@@ -25,9 +30,7 @@ export default function OrderSummary({ zone, userRole }: Props) {
 
   const deliveryPrice = zone?.delivery_price ?? 0
   const total = subtotal + deliveryPrice
-  const minOrder = zone
-    ? (isWholesale ? zone.min_order_wholesale : zone.min_order)
-    : 0
+  const minOrder = isWholesale ? MIN_MAYORISTA : (zone?.min_order ?? 0)
   const meetsMinimum = subtotal >= minOrder
 
   if (items.length === 0) {
@@ -118,7 +121,7 @@ export default function OrderSummary({ zone, userRole }: Props) {
           <span>Total</span>
           <span className="tabular-nums">{formatPrice(total)}</span>
         </div>
-        {zone && !meetsMinimum && (
+        {(zone || isWholesale) && !meetsMinimum && (
           <p className="text-xs text-rose-600 mt-2">
             Pedido mínimo {formatPrice(minOrder)}. Te faltan {formatPrice(minOrder - subtotal)}.
           </p>
